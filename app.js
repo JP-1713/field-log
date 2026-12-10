@@ -1,7 +1,9 @@
 {
 const DEF={sheet:CFG.sheetId,folder:CFG.folderId,lensSheet:CFG.lensSheetId,lensFolder:CFG.lensFolderId};
 const LT="사진";
-const PT="기록",ST="매장";
+const PT="기록",ST="매장",LPT="장소",NOPLACE="장소 미지정";
+const who=()=>G.email||"";
+const KEEP_MAX=Infinity;
 const ZONES=["외관/상권","진열/VP","입점 후보존","브랜드 구성","가격·프로모션","검안·피팅"];
 const ZSHORT={"외관/상권":"외관","진열/VP":"진열","입점 후보존":"입점존","브랜드 구성":"브랜드","가격·프로모션":"가격","검안·피팅":"검안","검안실":"검안","취급 브랜드":"브랜드"};
 const GRADES=[["A","추천 A","입점 추천 A"],["B","보통 B","검토 중 B"],["C","보류 C","보류 C"]];
@@ -25,7 +27,10 @@ let cfg=Object.assign({},DEF);
 let mode=ls.get("fl.mode",""),lensRows=[],lensLoadedAt=0,lensErr="";
 let mcp=null,dict=null,fileArgs=null,loadedAt=0;
 let rows=[],storeTab={},thumbs={},full={};
-let cur=ls.get("fl.cur",null),localPlaces=ls.get("fl.places",[]),customFeat=ls.get("fl.feat",[]);
+let curBy={ws:ls.get("fl.cur",null),lens:ls.get("fl.lcur",null)},placesBy={ws:ls.get("fl.places",[]),lens:ls.get("fl.lplaces",[])},customFeat=ls.get("fl.feat",[]),lensTab={};
+const isL=()=>mode==="lens", mk=()=>isL()?"lens":"ws";
+let cur=curBy[mk()],localPlaces=placesBy[mk()];
+function useMode(m){ mode=m; ls.set("fl.mode",m); cur=curBy[mk()]; localPlaces=placesBy[mk()]; }
 let zone=ls.get("fl.zone",ZONES[1]),filter="all"; if(!ZONES.includes(zone)) zone=ZONES[1];
 let drafts=[],sel=null,queue=[],idbOk=true,pumping=false,retryTimer=null,progress="";
 let sv=null,lastShot=null,editing=false;
@@ -55,7 +60,7 @@ function show(t){
 }
 $("tab-cam").onclick=()=>show(mode==="lens"?"lens":"cam"); $("tab-arch").onclick=()=>show(mode==="lens"?"larch":"arch");
 document.addEventListener("click",e=>{ if(e.target.closest("[data-home]")){ stopMic(); show("home"); } });
-$("v-home").addEventListener("click",e=>{ const b=e.target.closest("[data-mode]"); if(!b) return; mode=b.dataset.mode; ls.set("fl.mode",mode); show(mode==="lens"?"lens":"cam"); });
+$("v-home").addEventListener("click",e=>{ const b=e.target.closest("[data-mode]"); if(!b) return; useMode(b.dataset.mode); show(mode==="lens"?"lens":"cam"); });
 function drawHome(){
   const wsD=drafts.filter(d=>d.mode!=="lens").length, lnD=drafts.filter(d=>d.mode==="lens").length;
   const today=stamp(new Date()).slice(0,10);
@@ -69,22 +74,23 @@ function drawHome(){
 }
 
 /* data views */
-function pending(){ return queue.filter(b=>b.mode!=="lens").flatMap(b=>b.shots.map(s=>({id:s.id,when:s.when,name:b.place.name,address:b.place.address||"",map:b.place.map||"",zone:s.zone,note:s.note,thumb:s.thumb,blob:s.blob,pending:true}))); }
-function photosOf(name){ return [...pending(),...rows].filter(p=>p.name===name).sort((a,b)=>b.when.localeCompare(a.when)); }
+function pending(L=isL()){ return queue.filter(b=>(b.mode==="lens")===L).flatMap(b=>b.shots.map(s=>({id:s.id,when:s.when,name:b.place&&b.place.name||NOPLACE,address:b.place&&b.place.address||"",map:b.place&&b.place.map||"",zone:s.zone||"",note:s.note||"",thumb:s.thumb,blob:s.blob,pending:true}))); }
+const rowsOf=(L=isL())=>L?lensRows:rows, tabOf=(L=isL())=>L?lensTab:storeTab;
+function photosOf(name,L=isL()){ return [...pending(L),...rowsOf(L)].filter(p=>p.name===name).sort((a,b)=>b.when.localeCompare(a.when)); }
 function places(){
   const m=new Map();
   const add=(p,when)=>{ if(!p||!p.name) return; const o=m.get(p.name)||{name:p.name,address:"",map:"",n:0,last:""};
     if(p.address&&!o.address) o.address=p.address; if(p.map&&!o.map) o.map=p.map; if(when){o.n++; if(when>o.last) o.last=when;} m.set(p.name,o); };
-  [...pending(),...rows].forEach(r=>add(r,r.when)); Object.values(storeTab).forEach(s=>add(s)); localPlaces.forEach(p=>add(p)); drafts.forEach(d=>{ if(d.mode!=="lens") add(d.place); }); if(cur) add(cur);
+  [...pending(),...rowsOf()].forEach(r=>{ if(r.name!==NOPLACE) add(r,r.when); }); Object.values(tabOf()).forEach(s=>add(s)); localPlaces.forEach(p=>add(p)); drafts.forEach(d=>{ if((d.mode==="lens")===isL()) add(d.place); }); if(cur) add(cur);
   return [...m.values()].sort((a,b)=>(b.last||"").localeCompare(a.last||""));
 }
-function setCur(p){ cur={name:p.name.trim(),address:(p.address||"").trim(),map:httpsOnly(p.map)}; ls.set("fl.cur",cur);
-  if(!localPlaces.some(x=>x.name===cur.name)){ localPlaces=[cur,...localPlaces].slice(0,40); ls.set("fl.places",localPlaces); }
-  sel=null; drawCam(); }
+function setCur(p){ cur={name:p.name.trim(),address:(p.address||"").trim(),map:httpsOnly(p.map)}; curBy[mk()]=cur; ls.set(isL()?"fl.lcur":"fl.cur",cur);
+  if(!localPlaces.some(x=>x.name===cur.name)){ localPlaces=[cur,...localPlaces].slice(0,40); placesBy[mk()]=localPlaces; ls.set(isL()?"fl.lplaces":"fl.places",localPlaces); }
+  sel=null; if(isL()) drawLens(); else drawCam(); }
 
 /* camera */
 const myDrafts=()=>cur?drafts.filter(d=>d.mode!=="lens"&&d.place&&d.place.name===cur.name):[];
-const lensDrafts=()=>drafts.filter(d=>d.mode==="lens");
+const lensDrafts=()=>drafts.filter(d=>d.mode==="lens"&&(!d.place||(cur&&d.place.name===cur.name)));
 function drawCam(){
   const ds=myDrafts();
   $("curname").textContent=cur?cur.name:"장소를 정해 주세요";
@@ -139,13 +145,17 @@ function readGps(buf){
 }
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{res(i);URL.revokeObjectURL(u)};i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("이미지를 읽지 못했어요"))};i.src=u;});}
 function canvasOf(img,max){const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c;}
-function thumbOf(img){for(const[m,q]of[[240,.62],[200,.5],[160,.45]]){const d=canvasOf(img,m).toDataURL("image/jpeg",q);if(d.length<40000)return d;}return "";}
+function thumbOf(img){for(const[m,q]of[[420,.74],[380,.7],[340,.66],[300,.6],[260,.55],[200,.5],[160,.45]]){const d=canvasOf(img,m).toDataURL("image/jpeg",q);if(d.length<48000)return d;}return "";}
+/* 원본 그대로 보관·업로드 (다른 형식이거나 아주 큰 파일만 최대 4096px 고화질로 변환) */
+async function origOf(f,img){ if(/^image\/(jpeg|png|webp)$/.test(f.type||"")&&f.size<=KEEP_MAX) return f; return await new Promise(r=>canvasOf(img,4096).toBlob(b=>r(b),"image/jpeg",.92)); }
+const mimeOf=b=>/^image\/(jpeg|png|webp)$/.test(b&&b.type||"")?b.type:"image/jpeg";
+const extOf=b=>({"image/png":"png","image/webp":"webp"})[mimeOf(b)]||"jpg";
 async function addShots(files){
   if(!files||!files.length) return;
   if(!cur){ toast("먼저 장소를 정해 주세요.",true); openPicker(); return; }
   for(const f of[...files]){ if(!f.type.startsWith("image/")) continue;
     try{ const img=await loadImg(f),gps=readGps(await f.slice(0,262144).arrayBuffer())||posNow();
-      const blob=await new Promise(r=>canvasOf(img,1600).toBlob(b=>r(b),"image/jpeg",.82));
+      const blob=await origOf(f,img);
       const d={id:uid("P"),mode:"ws",when:stampS(new Date()),place:{...cur},zone,note:"",gps,thumb:thumbOf(img),blob,url:URL.createObjectURL(blob)};
       img.src=""; drafts.push(d); await saveDraft(d); sel=d.id;
     }catch(e){ toast(e.message,true); } }
@@ -177,7 +187,7 @@ function similar(name){ const n=norm(name); if(!n) return null; return places().
 function drawPicker(){
   const q=$("p-q").value.trim(),n=norm(q),all=places();
   const list=(n?all.filter(p=>norm(p.name+p.address).includes(n)):all).slice(0,8);
-  $("p-res").innerHTML=list.map(p=>{ const dn=drafts.filter(d=>d.mode!=="lens"&&d.place&&d.place.name===p.name).length;
+  $("p-res").innerHTML=list.map(p=>{ const dn=drafts.filter(d=>(d.mode==="lens")===isL()&&d.place&&d.place.name===p.name).length;
     return `<button type="button" data-p="${esc(p.name)}" class="${cur&&cur.name===p.name?"on":""}"><b>${esc(p.name)}</b><span>${esc(p.address||"주소 없음")}${p.n?` · 사진 ${p.n}장`:""}${dn?` · 올리기 전 ${dn}장`:""}</span></button>`; }).join("");
   $("p-gmap").href=q?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`:"https://www.google.com/maps";
   $("p-gmaptext").textContent=q?`구글 맵에서 '${q.slice(0,20)}' 찾기`:"구글 맵 열기";
@@ -239,8 +249,8 @@ async function sendBatch(b){
   if(b.mode==="lens") return sendLens(b);
   for(let i=b.ids.length;i<b.shots.length;i++){
     progress=`사진 ${i+1}/${b.shots.length}`; drawQueue();
-    const s=b.shots[i],content=fileArgs?{$file:{data:s.blob,name:`photo${i+1}.jpg`,type:"image/jpeg"}}:await toB64(s.blob);
-    const r=await call("Google Drive","create_file",{title:`${b.place.name}_${ZSHORT[s.zone]||"사진"}_${s.when.replace(/[-: ]/g,"")}.jpg`,contentMimeType:"image/jpeg",parentId:cfg.folder,disableConversionToGoogleType:true,base64Content:content});
+    const s=b.shots[i],mt=mimeOf(s.blob),content=fileArgs?{$file:{data:s.blob,name:`photo${i+1}.${extOf(s.blob)}`,type:mt}}:await toB64(s.blob);
+    const r=await call("Google Drive","create_file",{title:`${b.place.name}_${ZSHORT[s.zone]||"사진"}_${s.when.replace(/[-: ]/g,"")}.${extOf(s.blob)}`,contentMimeType:mt,parentId:cfg.folder,disableConversionToGoogleType:true,base64Content:content});
     const p=r.payload||{}; if(!p.id) throw {code:"tool_error",server:"Google Drive",message:"업로드 결과에 파일 ID가 없어요"};
     b.ids.push(p.id); b.links.push(httpsOnly(p.viewUrl)||`https://drive.google.com/file/d/${p.id}/view`); await persist(b);
   }
@@ -258,15 +268,22 @@ async function sendBatch(b){
 async function sendLens(b){
   for(let i=b.ids.length;i<b.shots.length;i++){
     progress=`사진 ${i+1}/${b.shots.length}`; drawQueue();
-    const s=b.shots[i],content=fileArgs?{$file:{data:s.blob,name:`photo${i+1}.jpg`,type:"image/jpeg"}}:await toB64(s.blob);
-    const r=await call("Google Drive","create_file",{title:`렌즈_${s.when.replace(/[-: ]/g,"")}_${i+1}.jpg`,contentMimeType:"image/jpeg",parentId:cfg.lensFolder,disableConversionToGoogleType:true,base64Content:content});
+    const s=b.shots[i],mt=mimeOf(s.blob),content=fileArgs?{$file:{data:s.blob,name:`photo${i+1}.${extOf(s.blob)}`,type:mt}}:await toB64(s.blob);
+    const r=await call("Google Drive","create_file",{title:`${b.place?b.place.name:"렌즈"}_${s.when.replace(/[-: ]/g,"")}_${i+1}.${extOf(s.blob)}`,contentMimeType:mt,parentId:cfg.lensFolder,disableConversionToGoogleType:true,base64Content:content});
     const p=r.payload||{}; if(!p.id) throw {code:"tool_error",server:"Google Drive",message:"업로드 결과에 파일 ID가 없어요"};
     b.ids.push(p.id); b.links.push(httpsOnly(p.viewUrl)||`https://drive.google.com/file/d/${p.id}/view`); await persist(b);
   }
   progress="시트에 기록 중"; drawQueue();
+  const pl=b.place||{name:"",address:"",map:""};
+  if(b.place&&!b.storeOk){
+    const names=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A2:A`},true)).map(c=>c[0]);
+    if(!names.includes(pl.name)) await call("Google Sheets","append_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A1`,values:[[safe(pl.name),safe(pl.address||""),pl.map||"","",stamp(new Date()),who()]]});
+    if(!lensTab[pl.name]) lensTab[pl.name]={name:pl.name,address:pl.address||"",map:pl.map||"",memo:"",r:0};
+    b.storeOk=true; await persist(b);
+  }
   if(b.tried){ const ids=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:A`},true)).map(c=>c[0]); if(ids.includes(b.shots[0].id)) return; }
   b.tried=true; await persist(b);
-  await call("Google Sheets","append_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A1`,values:b.shots.map((s,i)=>[s.id,s.when.slice(0,16),b.id,s.gps?s.gps.lat:"",s.gps?s.gps.lng:"",b.links[i],b.ids[i],s.thumb||"",G.email||""])});
+  await call("Google Sheets","append_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A1`,values:b.shots.map((s,i)=>[s.id,s.when.slice(0,16),b.id,s.gps?s.gps.lat:"",s.gps?s.gps.lng:"",b.links[i],b.ids[i],s.thumb||"",who(),safe(pl.name),safe(pl.address||""),pl.map||""])});
 }
 async function pump(){
   if(pumping||!mcp) return; pumping=true; clearTimeout(retryTimer);
@@ -275,7 +292,7 @@ async function pump(){
       const b=queue[0]; if(b.hold) break;
       try{
         await sendBatch(b); queue.shift(); await unpersist(b.id);
-        if(b.mode==="lens"){ b.shots.forEach((s,i)=>{ lensRows.unshift({id:s.id,when:s.when.slice(0,16),batch:b.id,link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; }); lensLoadedAt=0; toast(`렌즈 사진 ${b.shots.length}장 올라감`); renderLens(); drawHome(); continue; }
+        if(b.mode==="lens"){ const pl=b.place||{}; b.shots.forEach((s,i)=>{ lensRows.unshift({id:s.id,when:s.when.slice(0,16),batch:b.id,name:pl.name||NOPLACE,address:pl.address||"",map:pl.map||"",link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; }); lensLoadedAt=0; toast(`${pl.name||"렌즈"} 사진 ${b.shots.length}장 올라감`); renderLens(); drawHome(); if(sv&&isL()) drawStore(); continue; }
         b.shots.forEach((s,i)=>{ rows.unshift({id:s.id,when:s.when.slice(0,16),name:b.place.name,address:b.place.address||"",map:b.place.map||"",zone:s.zone,note:s.note,link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; });
         loadedAt=0; toast(`${b.place.name} 사진 ${b.shots.length}장 올라감`); render(); if(sv) drawStore();
       }catch(e){
@@ -294,7 +311,7 @@ function drawQueue(){ if(typeof drawHome==="function") try{drawHome()}catch(e){}
   document.querySelectorAll(".qchip").forEach(c=>{ c.querySelector(".qt").textContent=label; c.classList.toggle("busy",!!(n&&!bad)); c.classList.toggle("err",!!bad); });
   $("q-note").textContent=!n?"모두 올라감":idbOk?"":"새로고침하면 대기열이 사라져요. 올라갈 때까지 열어 두세요.";
   $("q-list").innerHTML=queue.map((b,i)=>{ const st=i===0&&progress?progress:b.err?b.err:"대기 중"; const t=okThumb(b.shots[0]&&b.shots[0].thumb);
-    return `<div class="qi">${t?`<img src="${t}" alt="">`:`<span class="ph0"></span>`}<div><b>${esc(b.mode==="lens"?"렌즈 오퍼레이션":b.place.name)}</b><p>${esc(b.when)} · 사진 ${b.shots.length}장${b.ids.length?` (${b.ids.length}장 올라감)`:""}</p><div class="st${b.err?" err":""}">${esc(st)}</div><div class="act"><button type="button" data-retry="${esc(b.id)}">다시 시도</button><button type="button" data-del="${esc(b.id)}">지우기</button></div></div></div>`; }).join("");
+    return `<div class="qi">${t?`<img src="${t}" alt="">`:`<span class="ph0"></span>`}<div><b>${esc(b.place?b.place.name:"렌즈 오퍼레이션")}</b><p>${esc(b.when)} · 사진 ${b.shots.length}장${b.ids.length?` (${b.ids.length}장 올라감)`:""}</p><div class="st${b.err?" err":""}">${esc(st)}</div><div class="act"><button type="button" data-retry="${esc(b.id)}">다시 시도</button><button type="button" data-del="${esc(b.id)}">지우기</button></div></div></div>`; }).join("");
 }
 document.addEventListener("click",e=>{ if(e.target.closest("[data-q]")){ drawQueue(); $("ov-queue").classList.remove("hide"); } });
 $("q-close").onclick=()=>$("ov-queue").classList.add("hide");
@@ -336,12 +353,12 @@ function rel(w){
 }
 function district(a){ if(!a) return ""; const m=a.match(/(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청북|충북|충청남|충남|전라북|전북|전라남|전남|경상북|경북|경상남|경남|제주)\S*\s+(\S+?(?:구|시|군))(?=\s|$)/); if(m) return m[1].slice(0,2)+" "+m[2]; return a.split(/\s+/).slice(0,2).join(" "); }
 const tOf=p=>okThumb(p.thumb)||thumbs[p.id]||"";
-function stores(){
-  const m=new Map();
+function stores(L=isL()){
+  const m=new Map(), tab=tabOf(L);
   const get=k=>{ if(!m.has(k)) m.set(k,{name:k,photos:[]}); return m.get(k); };
-  [...pending(),...rows].forEach(p=>get(p.name).photos.push(p));
-  Object.keys(storeTab).forEach(k=>get(k));
-  return [...m.values()].map(s=>{ const t=storeTab[s.name]||{}; s.photos.sort((a,b)=>b.when.localeCompare(a.when));
+  [...pending(L),...rowsOf(L)].forEach(p=>get(p.name).photos.push(p));
+  Object.keys(tab).forEach(k=>get(k));
+  return [...m.values()].map(s=>{ const t=tab[s.name]||{}; s.photos.sort((a,b)=>b.when.localeCompare(a.when));
     s.grade=t.grade||""; s.feats=t.feats||[]; s.memo=t.memo||"";
     s.address=t.address||(s.photos.find(p=>p.address)||{}).address||""; s.map=t.map||(s.photos.find(p=>p.map)||{}).map||"";
     s.last=[s.photos[0]&&s.photos[0].when,t.updated].filter(Boolean).sort().pop()||"";
@@ -350,7 +367,7 @@ function stores(){
     s.thumbs=s.photos.map(tOf).filter(Boolean).slice(0,3); return s; }).sort((a,b)=>b.last.localeCompare(a.last));
 }
 function render(){
-  const all=stores(), cnt=k=>all.filter(s=>s.grade===k).length;
+  const all=stores(false), cnt=k=>all.filter(s=>s.grade===k).length;
   $("filters").innerHTML=[["all",`전체 ${all.length}`,""],["A","입점 추천 A",""],["B","검토 중 B","b"],["C","보류 C","cc"]].map(([k,t,c])=>`<button class="f ${c}${filter===k?" on":""}" type="button" data-f="${k}" aria-pressed="${filter===k}">${t}${k!=="all"&&cnt(k)?` ${cnt(k)}`:""}</button>`).join("");
   const q=$("q").value.trim().toLowerCase();
   const list=all.filter(s=>(filter==="all"||s.grade===filter)&&(!q||(s.name+" "+s.address+" "+s.feats.join(" ")+" "+s.memo+" "+s.photos.map(p=>p.note).join(" ")).toLowerCase().includes(q)));
@@ -373,7 +390,10 @@ $("out").onclick=e=>{ if(e.target.id==="gocam"){ show("cam"); return; } const c=
 /* store: survey record */
 function openStore(name){
   const s=stores().find(x=>x.name===name); if(!s) return;
-  sv={name,idx:0,grade:s.grade,feats:new Set(s.feats),memo:s.memo,dirty:false};
+  sv={name,idx:0,grade:s.grade,feats:new Set(s.feats),memo:s.memo,dirty:false,lens:isL()};
+  $("v-store").classList.toggle("lensmode",isL());
+  $("s-title").textContent=isL()?"현장 기록":"답사 기록 시트"; $("s-brand").textContent=isL()?"렌즈 보관함":"답사 보관함"; $("s-plabel").textContent=isL()?"장소":"매장";
+  $("s-memo").placeholder=isL()?"작업 내용, 특이 사항, 다음 할 일":"입점 매대, 취급 브랜드, 점주 반응";
   $("s-memo").value=s.memo; autosize(); $("s-partial").textContent="";
   show("store"); drawStore(); document.querySelector("#v-store .sbody").scrollTop=0;
 }
@@ -430,14 +450,27 @@ $("s-memo").addEventListener("input",()=>{ if(sv){ sv.memo=$("s-memo").value; di
 async function leaveStore(){ if(!sv) return false; await stopMic();
   if(sv&&sv.dirty&&!sv.warned){ await $("s-save").onclick(); if(sv&&sv.dirty){ sv.warned=true; toast("기록을 저장하지 못했어요. 한 번 더 누르면 저장하지 않고 나가요.",true); return false; } }
   return !!sv; }
-$("s-close").onclick=async()=>{ if(!await leaveStore()) return; sv=null; blobUrls.forEach(u=>URL.revokeObjectURL(u)); blobUrls=[]; show("arch"); };
-$("s-more").onclick=$("addphoto").onclick=async()=>{ if(!await leaveStore()) return; const s=stores().find(x=>x.name===sv.name); setCur({name:s.name,address:s.address,map:s.map}); sv=null; show("cam"); };
+$("s-close").onclick=async()=>{ if(!await leaveStore()) return; sv=null; blobUrls.forEach(u=>URL.revokeObjectURL(u)); blobUrls=[]; show(isL()?"larch":"arch"); };
+$("s-more").onclick=$("addphoto").onclick=async()=>{ if(!await leaveStore()) return; const s=stores().find(x=>x.name===sv.name); if(s.name!==NOPLACE) setCur({name:s.name,address:s.address,map:s.map}); sv=null; show(isL()?"lens":"cam"); };
 $("s-save").onclick=async()=>{
   if(!sv) return; if(!mcp){ toast(why({code:"not_granted"}),true); return; }
   await stopMic();
   const s=stores().find(x=>x.name===sv.name)||{address:"",map:""};
-  const row=[safe(sv.name),safe(s.address||""),s.map||"",sv.grade,safe([...sv.feats].join(", ")),safe(sv.memo.trim()),stamp(new Date()),G.email||""];
   $("s-save").disabled=true; $("s-save").textContent="저장 중…";
+  if(sv.lens){
+    const row=[safe(sv.name),safe(s.address||""),s.map||"",safe(sv.memo.trim()),stamp(new Date()),who()];
+    try{
+      const names=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A2:A`},true)).map(c=>c[0]);
+      const i=names.indexOf(sv.name);
+      if(i>=0) await call("Google Sheets","update_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A${i+2}:F${i+2}`,values:[row]});
+      else await call("Google Sheets","append_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A1`,values:[row]});
+      lensTab[sv.name]={name:sv.name,address:s.address||"",map:s.map||"",memo:sv.memo.trim(),updated:row[4],r:i>=0?i+2:0};
+      sv.dirty=false; toast("기록 저장됨"); renderLens();
+    }catch(e){ toast(why(e),true); sv.dirty=true; }
+    finally{ $("s-save").textContent="기록 저장하기"; if(sv) $("s-save").disabled=!sv.dirty; }
+    return;
+  }
+  const row=[safe(sv.name),safe(s.address||""),s.map||"",sv.grade,safe([...sv.feats].join(", ")),safe(sv.memo.trim()),stamp(new Date()),G.email||""];
   try{
     const names=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`${ST}!A2:A`},true)).map(c=>c[0]);
     const i=names.indexOf(sv.name);
@@ -469,7 +502,10 @@ $("s-mic").onclick=()=>{ if(micNow()){ stopMic(); return; } if(sv) startMic(stor
 
 /* lens operations */
 function drawLens(){
-  const ds=lensDrafts();
+  const ds=lensDrafts(), up=cur?lensRows.filter(r=>r.name===cur.name).length:0;
+  $("lcurname").textContent=cur?cur.name:"장소를 정해 주세요";
+  $("lcursub").textContent=cur?[ds.length?`올리기 전 ${ds.length}장`:"",up?`올라간 사진 ${up}장`:""].filter(Boolean).join(" · ")||"렌즈 오퍼레이션 진행 중":""; $("lcursub").classList.toggle("hide",!cur);
+  $("lplacecard").classList.toggle("none",!cur);
   const last=ds[ds.length-1];
   $("lvf").style.backgroundImage=last?`url("${last.url}")`:"";
   $("lalbum").innerHTML=last&&okThumb(last.thumb)?`<img src="${last.thumb}" alt="">`:ALBUM;
@@ -480,33 +516,40 @@ function drawLens(){
 }
 async function addLens(files){
   if(!files||!files.length) return;
+  if(!cur){ toast("먼저 장소를 정해 주세요.",true); openPicker(); return; }
   for(const f of[...files]){ if(f.type&&!f.type.startsWith("image/")) continue;
     try{ const img=await loadImg(f),gps=readGps(await f.slice(0,262144).arrayBuffer())||posNow();
-      const blob=await new Promise(r=>canvasOf(img,1600).toBlob(b=>r(b),"image/jpeg",.82));
-      const d={id:uid("L"),mode:"lens",when:stampS(new Date()),gps,thumb:thumbOf(img),blob,url:URL.createObjectURL(blob)};
+      const blob=await origOf(f,img);
+      const d={id:uid("L"),mode:"lens",when:stampS(new Date()),place:{...cur},gps,thumb:thumbOf(img),blob,url:URL.createObjectURL(blob)};
       img.src=""; drafts.push(d); await saveDraft(d);
     }catch(e){ toast(e.message,true); } }
   drawLens();
 }
-$("lvf").onclick=$("lshutter").onclick=()=>{ ls.set("fl.capAt",Date.now()); $("lcam").click(); };
-$("lalbum").onclick=()=>$("lpick").click();
+$("lvf").onclick=$("lshutter").onclick=()=>{ if(!cur){ openPicker(); return; } ls.set("fl.capAt",Date.now()); $("lcam").click(); };
+$("lalbum").onclick=()=>{ if(!cur){ openPicker(); return; } $("lpick").click(); };
+$("lplacecard").onclick=()=>openPicker();
 $("lcam").onchange=e=>{ ls.set("fl.capAt",0); const f=[...e.target.files]; e.target.value=""; addLens(f); };
 $("lpick").onchange=e=>{ const f=[...e.target.files]; e.target.value=""; addLens(f); };
 $("lstrip").onclick=async e=>{ const b=e.target.closest("[data-lx]"); if(!b) return; const i=drafts.findIndex(x=>x.id===b.dataset.lx); if(i>=0){ URL.revokeObjectURL(drafts[i].url); await unsaveDraft(drafts[i].id); drafts.splice(i,1); } drawLens(); };
 $("lupload").onclick=async()=>{
   const ds=lensDrafts(); if(!ds.length) return;
-  const b={id:uid("B"),mode:"lens",when:stamp(new Date()),shots:ds.map(d=>({id:d.id,when:d.when,gps:d.gps,thumb:d.thumb,blob:d.blob})),ids:[],links:[],tried:false,err:"",hold:false};
+  if(!cur){ openPicker(); return; }
+  const b={id:uid("B"),mode:"lens",when:stamp(new Date()),place:{...cur},storeOk:false,shots:ds.map(d=>({id:d.id,when:d.when,gps:d.gps,thumb:d.thumb,blob:d.blob})),ids:[],links:[],tried:false,err:"",hold:false};
   queue.push(b); await persist(b);
   for(const d of ds){ URL.revokeObjectURL(d.url); await unsaveDraft(d.id); }
   drafts=drafts.filter(d=>!ds.includes(d));
   drawLens(); drawQueue(); renderLens();
-  toast(`렌즈 사진 ${b.shots.length}장 올리는 중`); pump();
+  toast(`${b.place.name} 사진 ${b.shots.length}장 올리는 중`); pump();
 };
 async function loadLens(){
   if(!mcp) return;
   try{
-    const v=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:G`},true));
-    lensRows=v.map((c,i)=>({id:c[0]||"",when:c[1]||"",batch:c[2]||"",link:httpsOnly(c[5]),fileId:c[6]||"",r:i+2})).filter(x=>x.id).reverse();
+    const [v,pv]=await Promise.all([
+      call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:L`},true).then(vals),
+      call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A2:F`},true).then(vals).catch(()=>[])]);
+    lensRows=v.map((c,i)=>({id:c[0]||"",when:c[1]||"",batch:c[2]||"",link:httpsOnly(c[5]),fileId:c[6]||"",name:c[9]||NOPLACE,address:c[10]||"",map:httpsOnly(c[11]),r:i+2})).filter(x=>x.id).reverse();
+    lensTab={}; pv.forEach((c,i)=>{ if(c[0]) lensTab[c[0]]={name:c[0],address:c[1]||"",map:httpsOnly(c[2]),memo:c[3]||"",updated:c[4]||"",r:i+2}; });
+    if(sv&&isL()) drawStore();
     lensLoadedAt=Date.now(); lensErr=""; renderLens(); drawHome(); loadLensThumbs();
   }catch(e){ lensErr=why(e); renderLens(); }
 }
@@ -520,14 +563,20 @@ async function loadLensThumbs(){
 }
 const DOW=["일","월","화","수","목","금","토"];
 function renderLens(){
-  const pend=queue.filter(b=>b.mode==="lens").flatMap(b=>b.shots.map(s=>({id:s.id,when:s.when.slice(0,16),thumb:s.thumb,pending:true})));
-  const all=[...pend,...lensRows].sort((a,b)=>b.when.localeCompare(a.when));
+  const all=stores(true);
   if(!all.length){ $("lout").innerHTML=lensErr?`<p class="empty">${esc(lensErr)}</p>`:`<div class="empty"><p style="margin:0 0 14px">아직 올린 사진이 없어요</p><button class="save" type="button" id="golens" style="flex:none;padding:0 22px;min-height:42px">촬영하기</button></div>`; return; }
-  const g=new Map(); all.forEach(p=>{ const k=p.when.slice(0,10); if(!g.has(k)) g.set(k,[]); g.get(k).push(p); });
-  $("lout").innerHTML=[...g].map(([k,v])=>{ const d=new Date(k+"T00:00"); const label=isNaN(d)?k:`${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
-    return `<section class="day"><h2>${esc(label)}<small>${v.length}장</small></h2><div class="lgrid">${v.map(p=>{ const t=okThumb(p.thumb)||thumbs[p.id]||""; return `<button type="button" data-lp="${esc(p.id)}" aria-label="${esc(p.when)} 사진" style="${t?`background-image:url('${t}')`:""}">${p.pending?"<u>대기</u>":""}</button>`; }).join("")}</div></section>`; }).join("");
+  const q=($("lq").value||"").trim().toLowerCase();
+  const list=all.filter(s=>!q||(s.name+" "+s.address+" "+s.memo).toLowerCase().includes(q));
+  if(!list.length){ $("lout").innerHTML=`<p class="empty">찾는 장소가 없어요</p>`; return; }
+  $("lout").innerHTML=list.map(s=>{ const right=[district(s.address),s.last?rel(s.last):""].filter(Boolean).join(" · ");
+    return `<button class="pc" type="button" data-lstore="${esc(s.name)}"><div class="ph">${s.memo?`<span class="gb gA">기록 있음</span>`:`<span class="gb g0">기록 전</span>`}<h3>${esc(s.name)}</h3><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute);flex:none" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+      <div class="pl">${esc(s.memo?s.memo.replace(/\s+/g," ").slice(0,48):"메모 없음")}${right?` <span>· ${esc(right)}</span>`:""}</div>
+      ${s.thumbs.length?`<div class="thumbs">${s.thumbs.map(t=>`<i style="background-image:url('${t}')"></i>`).join("")}</div>`:""}
+      <div class="pf">${s.pending?`<span class="wait">업로드 대기 ${s.pending}</span>`:`<span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg>업로드 완료</span>`}<span>사진 ${s.photos.length}장</span></div></button>`; }).join("");
 }
-$("lout").onclick=e=>{ if(e.target.id==="golens"){ show("lens"); return; } const b=e.target.closest("[data-lp]"); if(!b) return; const p=lensRows.find(x=>x.id===b.dataset.lp); if(p) openPhoto(p,"렌즈 오퍼레이션"); };
+$("lout").onclick=e=>{ if(e.target.id==="golens"){ show("lens"); return; } const c=e.target.closest("[data-lstore]"); if(c) openStore(c.dataset.lstore); };
+$("lq").oninput=renderLens;
+$("lsearchbtn").onclick=()=>{ $("lsearchbox").classList.toggle("hide"); if(!$("lsearchbox").classList.contains("hide")) $("lq").focus(); };
 $("lreload").onclick=()=>loadLens();
 function openPhoto(p,title){
   $("ph-title").textContent=`${title} · ${p.when}`;
@@ -566,7 +615,9 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-login]")) sign
 $("logout").onclick=()=>{ signOut(); syncAuth(); };
 
 /* ---------- 깃허브 전용: 앱 안 카메라 ---------- */
-let stream=null,track=null,live=false,camTried=false,zoomSteps=[],zoomNow=1,pos=null,watching=false;
+let stream=null,track=null,live=false,camTried=false,zoomSteps=[],zoomNow=1,pos=null,watching=false,ic=null,icOpt=undefined;
+/* 아이폰은 기본 카메라 앱으로 찍어야 원본 화질이 나와서 앱 안 카메라를 쓰지 않아요 */
+const NATIVE_CAM=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 function watchPos(){ if(watching||!navigator.geolocation) return; watching=true;
   navigator.geolocation.watchPosition(p=>{ pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),t:Date.now()}; },()=>{},{enableHighAccuracy:false,maximumAge:60000,timeout:20000}); }
 function posNow(){ return pos&&Date.now()-pos.t<180000?{lat:pos.lat,lng:pos.lng}:null; }
@@ -577,16 +628,22 @@ function paintCam(){
   drawZoom();
 }
 async function startCam(){
-  const v=camView(); if(!v||document.hidden||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)) return;
+  const v=camView(); if(NATIVE_CAM||!v||document.hidden||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)) return;
   if(stream){ const el=vidOf(v); if(el.srcObject!==stream){ el.srcObject=stream; el.play().catch(()=>{}); } paintCam(); return; }
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1440}},audio:false});
     if(!camView()||document.hidden){ stopCam(); return; }
-    track=stream.getVideoTracks()[0]; live=true; setupZoom();
+    track=stream.getVideoTracks()[0]; live=true; setupZoom(); setupStill();
     const el=vidOf(camView()); el.srcObject=stream; el.play().catch(()=>{}); paintCam();
   }catch(e){ stream=null; live=false; if(!camTried&&e&&e.name==="NotAllowedError") toast("카메라 권한을 허용하면 앱 안에서 바로 찍을 수 있어요.",true); camTried=true; paintCam(); }
 }
-function stopCam(){ if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null; track=null; live=false; $("video").srcObject=null; $("lvideo").srcObject=null; paintCam(); }
+/* 사진 전용 촬영(ImageCapture): 영상 프레임이 아니라 카메라 최대 해상도 사진 */
+async function setupStill(){ ic=null; icOpt=undefined; if(!window.ImageCapture||!track) return;
+  try{ ic=new ImageCapture(track);
+    const pc=await Promise.race([ic.getPhotoCapabilities(),new Promise((_,j)=>setTimeout(()=>j(0),2500))]);
+    if(pc&&pc.imageWidth&&pc.imageWidth.max&&pc.imageHeight&&pc.imageHeight.max) icOpt={imageWidth:pc.imageWidth.max,imageHeight:pc.imageHeight.max};
+  }catch(e){} }
+function stopCam(){ ic=null; if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null; track=null; live=false; $("video").srcObject=null; $("lvideo").srcObject=null; paintCam(); }
 function syncCam(){ if(camView()&&!document.hidden) startCam(); else stopCam(); }
 function setupZoom(){ zoomSteps=[];
   try{ const c=track.getCapabilities?track.getCapabilities():{}; if(c.zoom){ zoomSteps=[0.5,1,2].filter(z=>z>=c.zoom.min-0.01&&z<=c.zoom.max+0.01); zoomNow=Math.max(c.zoom.min,Math.min(1,c.zoom.max)); } }catch(e){}
@@ -601,12 +658,15 @@ async function grab(){
   const v=vidOf(camView()),w=v.videoWidth,h=v.videoHeight; if(!w||!h) return null;
   const fl=$(camView()==="lens"?"lflash":"flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
   if(navigator.vibrate) navigator.vibrate(15);
-  const s=Math.min(1,2000/Math.max(w,h)),c=document.createElement("canvas"); c.width=Math.round(w*s); c.height=Math.round(h*s); c.getContext("2d").drawImage(v,0,0,c.width,c.height);
-  const blob=await new Promise(r=>c.toBlob(b=>r(b),"image/jpeg",.9));
+  if(ic){ try{ const b=await Promise.race([ic.takePhoto(icOpt),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),7000))]);
+      if(v.paused) v.play().catch(()=>{});
+      if(b&&b.size>30000) return new File([b],"shot.jpg",{type:b.type||"image/jpeg"}); }catch(e){ ic=null; if(v.paused) v.play().catch(()=>{}); } }
+  const c=document.createElement("canvas"); c.width=w; c.height=h; c.getContext("2d").drawImage(v,0,0,w,h);
+  const blob=await new Promise(r=>c.toBlob(b=>r(b),"image/jpeg",.95));
   return blob?new File([blob],"shot.jpg",{type:"image/jpeg"}):null;
 }
 $("vf").onclick=$("shutter").onclick=async()=>{ if(!cur){ openPicker(); return; } watchPos(); if(!live){ $("cam").click(); return; } const f=await grab(); if(f) addShots([f]); };
-$("lvf").onclick=$("lshutter").onclick=async()=>{ watchPos(); if(!live){ $("lcam").click(); return; } const f=await grab(); if(f) addLens([f]); };
+$("lvf").onclick=$("lshutter").onclick=async()=>{ if(!cur){ openPicker(); return; } watchPos(); if(!live){ $("lcam").click(); return; } const f=await grab(); if(f) addLens([f]); };
 
 /* ---------- 깃허브 전용: 음성 메모 (말하면 글자로 입력) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;

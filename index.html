@@ -271,6 +271,8 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 @keyframes micp{0%,100%{box-shadow:0 0 0 0 rgba(255,91,20,.45)}50%{box-shadow:0 0 0 6px rgba(255,91,20,0)}}
 @media (prefers-reduced-motion:reduce){.mic.on,.mic2.on{animation:none}}
 
+.lensmode .wsonly{display:none}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -347,7 +349,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 
   <section class="view store hide" id="v-store">
     <div class="top">
-      <div class="brand"><i></i>답사 보관함</div>
+      <div class="brand"><i></i><span id="s-brand">답사 보관함</span></div>
       <button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg><span class="qt">연결 중</span></button>
     </div>
     <div class="shot" id="shot">
@@ -363,10 +365,10 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
       <div class="sbody">
         <div class="grab"></div>
         <div class="shd"><h2 id="s-title">답사 기록 시트</h2><button class="xb" id="s-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-        <div><div class="fl">매장</div>
+        <div><div class="fl" id="s-plabel">매장</div>
           <div class="prow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5b14" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><b id="s-pname"></b><a class="linkchg hide" id="s-map" target="_blank" rel="noopener">구글 맵<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div></div>
-        <div><div class="fl">브랜드 입점 적합도</div><div class="seg" id="s-grade" role="group" aria-label="브랜드 입점 적합도"></div></div>
-        <div><div class="fl">공간 특징</div><div class="wr" id="s-feat" role="group" aria-label="공간 특징"></div></div>
+        <div class="wsonly"><div class="fl">브랜드 입점 적합도</div><div class="seg" id="s-grade" role="group" aria-label="브랜드 입점 적합도"></div></div>
+        <div class="wsonly"><div class="fl">공간 특징</div><div class="wr" id="s-feat" role="group" aria-label="공간 특징"></div></div>
         <div><div class="fl">현장 메모</div>
           <div class="memo"><textarea id="s-memo" rows="1" maxlength="5000" placeholder="입점 매대, 취급 브랜드, 점주 반응" aria-label="현장 메모"></textarea><button class="mic hide" id="s-mic" type="button" aria-label="음성 메모"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
           <div class="partial" id="s-partial"></div>
@@ -387,7 +389,12 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 
   <section class="view hide" id="v-lens">
     <div class="top"><button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>렌즈 오퍼레이션<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button><button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg><span class="qt">연결 중</span></button></div>
-    <div class="vfwrap" id="lvfw" style="margin-top:4px">
+    <button class="placecard" id="lplacecard" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff5b14" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>
+      <span class="tx"><b id="lcurname">장소를 정해 주세요</b><em id="lcursub" class="hide"></em></span>
+      <span class="chg">바꾸기<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+    </button>
+    <div class="vfwrap" id="lvfw">
     <button class="vf" id="lvf" type="button" aria-label="사진 찍기">
       <video id="lvideo" class="hide" playsinline muted autoplay></video><span class="flash" id="lflash"></span>
       <span class="g"></span><span class="cn k1"></span><span class="cn k2"></span><span class="cn k3"></span><span class="cn k4"></span>
@@ -406,8 +413,8 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   </section>
 
   <section class="view arch hide" id="v-larch">
-    <div class="top"><button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>렌즈 보관함<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button><div class="tright"><button class="icon" id="lreload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button><button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg><span class="qt">연결 중</span></button></div></div>
-    <div class="ascroll"><div id="lout"></div></div>
+    <div class="top"><button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>렌즈 보관함<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button><div class="tright"><button class="icon" id="lsearchbtn" type="button" aria-label="검색"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="icon" id="lreload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button><button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg><span class="qt">연결 중</span></button></div></div>
+    <div class="ascroll"><div class="search hide" id="lsearchbox"><input id="lq" type="search" placeholder="장소, 메모 검색"></div><div id="lout"></div></div>
   </section>
 
   <nav class="tabs" id="tabs" role="tablist">
@@ -420,7 +427,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   <div class="sh">
     <div class="grab"></div>
     <div class="shh"><h2 id="p-title">장소 정하기</h2><button class="xb" id="p-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <input class="fld" id="p-q" placeholder="매장 이름으로 찾기" autocomplete="off">
+    <input class="fld" id="p-q" placeholder="장소 이름으로 찾기" autocomplete="off">
     <div class="res" id="p-res"></div>
     <div class="box">
       <h3>구글 맵에서 가져오기</h3>

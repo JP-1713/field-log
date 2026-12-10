@@ -45,11 +45,19 @@ const vurl=(id,range)=>SHEETS+encodeURIComponent(id)+"/values/"+encodeURICompone
 async function sheetGet(id,range){ return (await (await api(vurl(id,range))).json()).values||[]; }
 async function sheetAppend(id,range,values){ await api(vurl(id,range)+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({values})}); }
 async function sheetUpdate(id,range,values){ await api(vurl(id,range)+"?valueInputOption=USER_ENTERED",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({values})}); }
-async function driveUpload(folder,name,blob){
-  const meta={name,mimeType:"image/jpeg",parents:[folder]};
+/* 원본 그대로 올리기: 큰 사진도 끊기지 않게 이어 올리기(resumable) 방식, 안 되면 한 번에 올리기 */
+async function driveUpload(folder,name,blob,mime){
+  mime=mime||blob.type||"image/jpeg";
+  const meta={name,mimeType:mime,parents:[folder]};
+  const q="supportsAllDrives=true&fields=id,webViewLink";
+  try{
+    const r=await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&"+q,{method:"POST",headers:{"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mime},body:JSON.stringify(meta)});
+    const loc=r.headers.get("Location");
+    if(loc&&/^https:\/\/www\.googleapis\.com\//.test(loc)) return await (await api(loc,{method:"PUT",headers:{"Content-Type":mime},body:blob})).json();
+  }catch(e){ if(e&&(e.code==="auth"||e.code==="network")) throw e; }
   const b="fl"+Math.random().toString(36).slice(2);
-  const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,JSON.stringify(meta),`\r\n--${b}\r\nContent-Type: image/jpeg\r\n\r\n`,blob,`\r\n--${b}--`]);
-  return await (await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body})).json();
+  const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,JSON.stringify(meta),`\r\n--${b}\r\nContent-Type: ${mime}\r\n\r\n`,blob,`\r\n--${b}--`]);
+  return await (await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&"+q,{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body})).json();
 }
 async function driveGet(id){ return await (await api("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&supportsAllDrives=true")).blob(); }
 const blobToB64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(",")[1]);fr.readAsDataURL(blob);});
@@ -62,8 +70,8 @@ const GOOGLE_BRIDGE={
       if(server==="Google Sheets"&&tool==="get_values") return {payload:{values:await sheetGet(input.spreadsheetId,input.range)}};
       if(server==="Google Sheets"&&tool==="append_values"){ await sheetAppend(input.spreadsheetId,input.range,input.values); return {payload:{}}; }
       if(server==="Google Sheets"&&tool==="update_values"){ await sheetUpdate(input.spreadsheetId,input.range,input.values); return {payload:{}}; }
-      if(server==="Google Drive"&&tool==="create_file"){ const c=input.base64Content; const blob=c&&c.$file?c.$file.data:new Blob([Uint8Array.from(atob(c),x=>x.charCodeAt(0))],{type:"image/jpeg"});
-        const f=await driveUpload(input.parentId,input.title,blob); return {payload:{id:f.id,viewUrl:f.webViewLink}}; }
+      if(server==="Google Drive"&&tool==="create_file"){ const c=input.base64Content; const mime=input.contentMimeType||"image/jpeg"; const blob=c&&c.$file?c.$file.data:new Blob([Uint8Array.from(atob(c),x=>x.charCodeAt(0))],{type:mime});
+        const f=await driveUpload(input.parentId,input.title,blob,mime); return {payload:{id:f.id,viewUrl:f.webViewLink}}; }
       if(server==="Google Drive"&&tool==="download_file_content"){ const b=await driveGet(input.fileId); return {content:[{type:"image",mimeType:b.type||"image/jpeg",data:await blobToB64(b)}]}; }
       throw {code:"http",message:"지원하지 않는 요청: "+tool};
     }catch(e){ if(e&&e.code==="auth"&&window.onAuthLost) window.onAuthLost(); throw e; }
