@@ -273,6 +273,29 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 
 .lensmode .wsonly{display:none}
 
+/* 전체 화면 사진 보기 */
+.fv{position:fixed;inset:0;z-index:60;background:#0d0d0e;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.fvtop{display:flex;align-items:center;gap:10px;padding:8px 12px;flex:none}
+.fvx{width:40px;height:40px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center}
+.fvt{flex:1;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fvc{font-size:13px;color:#b9bbc0;font-variant-numeric:tabular-nums}
+.fvstage{position:relative;flex:1;overflow:hidden;touch-action:none;display:grid;place-items:center}
+.fvstage img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;will-change:transform;user-select:none;-webkit-user-drag:none}
+.fvmsg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:12px;color:#d9dadc;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:999px}
+.fvmsg:empty{display:none}
+.fvnav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center}
+.fvnav.l{left:8px}.fvnav.r{right:8px}
+.fvbot{flex:none;padding:10px 15px 12px;display:grid;gap:10px}
+.fvnote{margin:0;font-size:14px;line-height:1.5;color:#e7e7e9;white-space:pre-wrap;max-height:22vh;overflow:auto}
+.fvact{display:flex;gap:8px}
+.fvlink,.fvdel{flex:1;min-height:44px;border-radius:11px;display:grid;place-items:center;font-size:14px;font-weight:700;text-decoration:none}
+.fvlink{background:rgba(255,255,255,.12);color:#fff}
+.fvdel{border:0;background:#3a1d1d;color:#ff9b8f}
+.fvdel[data-sure="1"]{background:#d63a2f;color:#fff}
+.expand{position:absolute;right:12px;bottom:12px;z-index:3;width:34px;height:34px;border:0;border-radius:999px;background:rgba(20,20,22,.6);color:#fff;display:grid;place-items:center}
+.shot .nav{width:26%}
+.cap{right:54px}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -283,6 +306,27 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .authbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 15px 0;padding:8px 8px 8px 14px;border-radius:10px;background:#17181b;color:#fff;font-size:13px;flex:none}
 .authbar button{min-height:32px;padding:0 12px;border-radius:8px;border:0;background:var(--acc);color:#fff;font-weight:700;font-size:13px}
 .authbar.warn{background:#8f1d1d}
+.authbar .ab{display:flex;gap:6px;flex:none}
+.authbar button.alt{background:rgba(255,255,255,.14)}
+.rmsg{margin:0;min-height:18px;font-size:13px;color:#c0392b}
+.fsbtn{position:absolute;top:10px;right:10px;z-index:5;width:38px;height:38px;border:0;border-radius:999px;background:rgba(20,20,22,.55);color:#fff;display:grid;place-items:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.fs{position:fixed;inset:0;z-index:50;background:#0d0d0e;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.fstop{display:flex;align-items:center;gap:10px;padding:8px 12px;flex:none}
+.fsplace{flex:1;min-width:0;display:flex;align-items:center;gap:6px;border:0;background:none;color:#fff;font-size:15px;padding:0;text-align:left}
+.fsplace b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fszones{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 10px;flex:none;scrollbar-width:none}
+.fszones button{flex:none;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:none;color:#e6e6e8;font-size:13px;font-weight:700;white-space:nowrap}
+.fszones button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.fszones b{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:3px;border-radius:999px;background:rgba(255,255,255,.22);font-size:11px}
+.fsmid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.fsview{position:relative;height:100%;max-height:133.34vw;aspect-ratio:3/4;max-width:100%;overflow:hidden;background:#000}
+.fsview video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fsview .ostrip{bottom:10px}
+.fsbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 22px 16px;flex:none}
+.fs .sq{justify-self:start;background:#232427;box-shadow:none;color:#fff}
+.fs .shutter{width:70px;height:70px;border:4px solid #fff;background:#0d0d0e}
+.fs .shutter::after{width:54px;height:54px}
+.fs .up:disabled{background:#2a2b2e;color:#77797e}
 .backapp{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,20,22,.55)}
 .backapp>div{background:#fff;border-radius:16px;padding:22px 20px;max-width:320px;text-align:center}
 .backapp b{font-size:18px}
@@ -293,8 +337,8 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 </head>
 <body>
 <div id="app">
-  <div class="authbar hide" id="authbar"><span>로그인 필요</span><button type="button" data-login="1">Google 로그인</button></div>
-  <div class="authbar warn hide" id="setupbar"><span>config.js에 구글 클라이언트 ID를 넣어 주세요</span></div>
+  <div class="authbar hide" id="authbar"><span>로그인 필요</span><span class="ab"><button type="button" id="a-relay" class="alt hide" data-relay="1">팀 비밀번호</button><button type="button" id="a-google" data-login="1">Google 로그인</button></span></div>
+  <div class="authbar warn hide" id="setupbar"><span>config.js에 구글 클라이언트 ID 또는 중계 주소를 넣어 주세요</span></div>
   <section class="view" id="v-cam">
     <div class="top">
       <button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>홀세일 답사<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -311,7 +355,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
       <span class="g"></span><span class="cn k1"></span><span class="cn k2"></span><span class="cn k3"></span><span class="cn k4"></span>
       <span class="pill"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.8-2.4L4 14.6a1.5 1.5 0 0 1 2.3-1.9L9 15"/></svg>탭해서 촬영</b></span>
     </button>
-    <div class="zoom hide" id="zoom" role="group" aria-label="줌"></div>
+    <div class="zoom hide" id="zoom" role="group" aria-label="줌"></div><button class="fsbtn hide" id="fsbtn" type="button" data-fs="1" aria-label="전체 화면으로 촬영"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div class="ostrip hide" id="strip" aria-label="이 구역 사진"></div>
     </div>
     <div class="zl">답사 구역 기록</div>
@@ -364,6 +408,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
       <button class="nav l" id="prev" type="button" aria-label="이전 사진"></button><button class="nav r" id="next" type="button" aria-label="다음 사진"></button>
       <span class="badge" id="zbadge"></span>
       <span class="cnt" id="cnt">1/1</span>
+      <button class="expand" id="s-expand" type="button" aria-label="크게 보기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <div class="cap hide" id="cap"></div>
     </div>
     <div class="sheet" role="region" aria-labelledby="s-title">
@@ -405,7 +450,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
       <span class="g"></span><span class="cn k1"></span><span class="cn k2"></span><span class="cn k3"></span><span class="cn k4"></span>
       <span class="pill"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.8-2.4L4 14.6a1.5 1.5 0 0 1 2.3-1.9L9 15"/></svg>탭해서 촬영</b></span>
     </button>
-    <div class="zoom hide" id="lzoom" role="group" aria-label="줌"></div>
+    <div class="zoom hide" id="lzoom" role="group" aria-label="줌"></div><button class="fsbtn hide" id="lfsbtn" type="button" data-fs="1" aria-label="전체 화면으로 촬영"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div class="ostrip hide" id="lstrip" aria-label="올리기 전 사진"></div>
     </div>
     <div class="shut">
@@ -463,13 +508,29 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div style="height:16px;flex:none"></div>
   </div>
 </div>
-<div class="ov hide" id="ov-photo" role="dialog" aria-modal="true" aria-labelledby="ph-title">
+<div class="fv hide" id="fv" role="dialog" aria-modal="true" aria-label="사진 보기">
+  <div class="fvtop"><button class="fvx" id="fv-close" type="button" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span class="fvt" id="fv-title"></span><span class="fvc" id="fv-cnt"></span></div>
+  <div class="fvstage" id="fv-stage"><img id="fv-img" alt="" draggable="false"><span class="fvmsg" id="fv-msg"></span>
+    <button class="fvnav l" id="fv-prev" type="button" aria-label="이전 사진"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="fvnav r" id="fv-next" type="button" aria-label="다음 사진"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+  <div class="fvbot"><p class="fvnote hide" id="fv-note"></p><div class="fvact"><a class="fvlink hide" id="fv-link" target="_blank" rel="noopener">드라이브 원본</a><button class="fvdel" id="fv-del" type="button">삭제</button></div></div>
+</div>
+<div class="ov hide" id="ov-relay" role="dialog" aria-modal="true" aria-labelledby="r-title">
   <div class="sh">
     <div class="grab"></div>
-    <div class="shh"><h2 id="ph-title">사진</h2><button class="xb" id="ph-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="pv"><img id="ph-img" alt=""><span id="ph-msg"></span></div>
-    <div class="act" id="ph-links" style="padding-bottom:20px"></div>
+    <div class="shh"><h2 id="r-title">팀 비밀번호로 시작</h2><button class="xb" id="r-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <input class="fld" id="r-name" placeholder="이름" autocomplete="name" maxlength="30" aria-label="이름">
+    <input class="fld" id="r-pass" type="password" placeholder="팀 비밀번호" autocomplete="current-password" aria-label="팀 비밀번호">
+    <p class="rmsg" id="r-msg" role="alert"></p>
+    <button class="primary" id="r-go" type="button">시작하기</button>
+    <div style="height:16px;flex:none"></div>
   </div>
+</div>
+<div class="fs hide" id="fs" role="dialog" aria-modal="true" aria-label="전체 화면 촬영">
+  <div class="fstop"><button class="fvx" id="fs-close" type="button" aria-label="전체 화면 닫기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><button class="fsplace" id="fs-place" type="button"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff5b14" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#0d0d0e"/></svg><b id="fs-name"></b></button></div>
+  <div class="fszones" id="fs-zones" role="group" aria-label="답사 구역"></div>
+  <div class="fsmid"><div class="fsview"><video id="fsvideo" playsinline muted autoplay></video><span class="flash" id="fsflash"></span><div class="zoom hide" id="fszoom" role="group" aria-label="줌"></div><div class="ostrip hide" id="fs-strip" aria-label="찍은 사진"></div></div></div>
+  <div class="fsbar"><button class="sq" id="fs-album" type="button" aria-label="앨범에서 고르기"></button><button class="shutter" id="fs-shutter" type="button" aria-label="사진 찍기"></button><button class="up" id="fs-upload" type="button" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14"/></svg><span id="fs-uptext">올리기</span></button></div>
 </div>
 <div class="toast hide" id="toast" role="status"></div>
 

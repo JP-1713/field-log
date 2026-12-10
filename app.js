@@ -2,7 +2,7 @@
 const DEF={sheet:CFG.sheetId,folder:CFG.folderId,lensSheet:CFG.lensSheetId,lensFolder:CFG.lensFolderId};
 const LT="사진";
 const PT="기록",ST="매장",LPT="장소",NOPLACE="장소 미지정";
-const who=()=>G.email||"";
+const who=()=>authorName();
 const KEEP_MAX=Infinity;
 const ZONES=["외관/상권","진열/VP","입점 후보존","브랜드 구성","가격·프로모션","검안·피팅"];
 const ZSHORT={"외관/상권":"외관","진열/VP":"진열","입점 후보존":"입점존","브랜드 구성":"브랜드","가격·프로모션":"가격","검안·피팅":"검안","검안실":"검안","취급 브랜드":"브랜드"};
@@ -257,13 +257,13 @@ async function sendBatch(b){
   progress="시트에 기록 중"; drawQueue();
   if(!b.storeOk){
     const names=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`${ST}!A2:A`},true)).map(c=>c[0]);
-    if(!names.includes(b.place.name)) await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${ST}!A1`,values:[[safe(b.place.name),safe(b.place.address||""),b.place.map||"","","","",stamp(new Date()),G.email||""]]});
+    if(!names.includes(b.place.name)) await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${ST}!A1`,values:[[safe(b.place.name),safe(b.place.address||""),b.place.map||"","","","",stamp(new Date()),who()]]});
     if(!storeTab[b.place.name]) storeTab[b.place.name]={name:b.place.name,address:b.place.address||"",map:b.place.map||"",grade:"",feats:[],memo:"",r:0};
     b.storeOk=true; await persist(b);
   }
   if(b.tried){ const ids=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`${PT}!A2:A`},true)).map(c=>c[0]); if(ids.includes(b.shots[0].id)) return; }
   b.tried=true; await persist(b);
-  await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${PT}!A1`,values:b.shots.map((s,i)=>[s.id,s.when.slice(0,16),safe(b.place.name),safe(b.place.address||""),b.place.map||"",s.zone,safe(s.note||""),s.gps?s.gps.lat:"",s.gps?s.gps.lng:"",b.links[i],b.ids[i],s.thumb||"",G.email||""])});
+  await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${PT}!A1`,values:b.shots.map((s,i)=>[s.id,s.when.slice(0,16),safe(b.place.name),safe(b.place.address||""),b.place.map||"",s.zone,safe(s.note||""),s.gps?s.gps.lat:"",s.gps?s.gps.lng:"",b.links[i],b.ids[i],s.thumb||"",who()])});
 }
 async function sendLens(b){
   for(let i=b.ids.length;i<b.shots.length;i++){
@@ -408,7 +408,7 @@ function drawStore(){
   $("shotimg").classList.toggle("hide",!has); if(has){ $("shotimg").src=src(p)||""; $("shotimg").alt=`${p.zone||"사진"} 사진`; }
   $("nophoto").classList.toggle("hide",has);
   $("zbadge").classList.toggle("hide",!has||!p.zone); if(has) $("zbadge").textContent=p.zone+(p.pending?" · 업로드 대기":"");
-  $("cnt").classList.toggle("hide",!has); $("cnt").textContent=`${sv.idx+1}/${ps.length}`;
+  $("cnt").classList.toggle("hide",!has); $("cnt").textContent=`${sv.idx+1}/${ps.length}`; $("s-expand").classList.toggle("hide",!has);
   $("cap").classList.toggle("hide",!(has&&p.note)); if(has) $("cap").textContent=p.note||"";
   $("prev").classList.toggle("hide",ps.length<2); $("next").classList.toggle("hide",ps.length<2);
   $("s-pname").textContent=s.name;
@@ -424,17 +424,19 @@ function drawStore(){
 }
 const inflight={};
 async function fetchFull(p){
-  if(!mcp||inflight[p.id]) return; inflight[p.id]=1;
+  if(!mcp) return; if(inflight[p.id]) return inflight[p.id]; let done; inflight[p.id]=new Promise(r=>done=r);
   try{ const r=await call("Google Drive","download_file_content",{fileId:p.fileId},true);
     let src=""; for(const b of(r&&r.content)||[]){ if(b.type==="image"&&b.data){src=`data:${b.mimeType||"image/jpeg"};base64,${b.data}`;break;} if(b.type==="resource"&&b.resource&&b.resource.blob){src=`data:${b.resource.mimeType||"image/jpeg"};base64,${b.resource.blob}`;break;} }
     if(src&&/^data:image\/(jpeg|png|webp);base64,/.test(src)){ full[p.id]=src; if(sv) drawStore(); }
-  }catch(e){} finally{ delete inflight[p.id]; }
+  }catch(e){} finally{ delete inflight[p.id]; done(); }
 }
 function step(d){ if(!sv) return; const n=photosOf(sv.name).length; if(n<2) return; sv.idx=(sv.idx+d+n)%n; drawStore(); }
 $("prev").onclick=()=>step(-1); $("next").onclick=()=>step(1);
 let tx=null; $("shot").addEventListener("touchstart",e=>{tx=e.touches[0].clientX},{passive:true});
 $("shot").addEventListener("touchend",e=>{ if(tx==null) return; const dx=e.changedTouches[0].clientX-tx; tx=null; if(Math.abs(dx)>40) step(dx<0?1:-1); });
-$("s-photos").onclick=e=>{ const b=e.target.closest("[data-i]"); if(!b) return; sv.idx=+b.dataset.i; drawStore(); };
+$("s-photos").onclick=e=>{ const b=e.target.closest("[data-i]"); if(!b) return; const n=+b.dataset.i; if(n===sv.idx){ openViewer(n); return; } sv.idx=n; drawStore(); };
+$("s-expand").onclick=e=>{ e.stopPropagation(); if(sv) openViewer(sv.idx); };
+$("shot").addEventListener("click",e=>{ if(e.target.closest(".nav,.expand")||!sv||$("shotimg").classList.contains("hide")) return; openViewer(sv.idx); });
 function dirty(){ sv.dirty=true; $("s-save").disabled=false; }
 $("s-grade").onclick=e=>{ const b=e.target.closest("[data-g]"); if(!b||!sv) return; sv.grade=sv.grade===b.dataset.g?"":b.dataset.g; dirty(); drawStore(); };
 $("s-feat").onclick=e=>{
@@ -470,7 +472,7 @@ $("s-save").onclick=async()=>{
     finally{ $("s-save").textContent="기록 저장하기"; if(sv) $("s-save").disabled=!sv.dirty; }
     return;
   }
-  const row=[safe(sv.name),safe(s.address||""),s.map||"",sv.grade,safe([...sv.feats].join(", ")),safe(sv.memo.trim()),stamp(new Date()),G.email||""];
+  const row=[safe(sv.name),safe(s.address||""),s.map||"",sv.grade,safe([...sv.feats].join(", ")),safe(sv.memo.trim()),stamp(new Date()),who()];
   try{
     const names=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`${ST}!A2:A`},true)).map(c=>c[0]);
     const i=names.indexOf(sv.name);
@@ -578,20 +580,77 @@ $("lout").onclick=e=>{ if(e.target.id==="golens"){ show("lens"); return; } const
 $("lq").oninput=renderLens;
 $("lsearchbtn").onclick=()=>{ $("lsearchbox").classList.toggle("hide"); if(!$("lsearchbox").classList.contains("hide")) $("lq").focus(); };
 $("lreload").onclick=()=>loadLens();
-function openPhoto(p,title){
-  $("ph-title").textContent=`${title} · ${p.when}`;
-  const t=okThumb(p.thumb)||thumbs[p.id]||""; $("ph-img").src=full[p.id]||t; $("ph-img").classList.toggle("hide",!(full[p.id]||t));
-  $("ph-msg").textContent=full[p.id]?"":"불러오는 중…";
-  $("ph-links").innerHTML=p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">드라이브 원본</a>`:"";
-  $("ov-photo").classList.remove("hide");
-  if(!full[p.id]&&p.fileId&&mcp) call("Google Drive","download_file_content",{fileId:p.fileId},true).then(r=>{ let src=""; for(const b of(r&&r.content)||[]){ if(b.type==="image"&&b.data){src=`data:${b.mimeType||"image/jpeg"};base64,${b.data}`;break;} if(b.type==="resource"&&b.resource&&b.resource.blob){src=`data:${b.resource.mimeType||"image/jpeg"};base64,${b.resource.blob}`;break;} }
-    if(src&&/^data:image\/(jpeg|png|webp);base64,/.test(src)){ full[p.id]=src; $("ph-img").src=src; $("ph-img").classList.remove("hide"); $("ph-msg").textContent=""; } else $("ph-msg").textContent=t?"":"미리보기를 못 만들었어요"; }).catch(err=>{ $("ph-msg").textContent=why(err); });
+/* 전체 화면 사진 보기: 두 손가락 확대, 좌우로 넘기기, 삭제 */
+const fv={list:[],i:0,s:1,x:0,y:0,pts:new Map(),start:null,lastTap:0};
+function openViewer(i){ if(!sv) return; fv.list=photosOf(sv.name); if(!fv.list.length) return; fv.i=Math.max(0,Math.min(i,fv.list.length-1)); $("fv").classList.remove("hide"); drawViewer(); }
+function closeViewer(){ $("fv").classList.add("hide"); fvRevoke(); $("fv-img").removeAttribute("src"); }
+let fvUrl=""; function fvRevoke(){ if(fvUrl){ URL.revokeObjectURL(fvUrl); fvUrl=""; } }
+function fvApply(){ $("fv-img").style.transform=`translate(${fv.x}px,${fv.y}px) scale(${fv.s})`; }
+function fvReset(){ fv.s=1; fv.x=0; fv.y=0; fvApply(); }
+function drawViewer(){
+  const p=fv.list[fv.i]; if(!p){ closeViewer(); return; }
+  fvReset(); fvRevoke();
+  $("fv-title").textContent=[p.zone,rel(p.when)].filter(Boolean).join(" · ");
+  $("fv-cnt").textContent=`${fv.i+1}/${fv.list.length}`;
+  $("fv-note").textContent=p.note||""; $("fv-note").classList.toggle("hide",!p.note);
+  $("fv-link").classList.toggle("hide",!p.link); if(p.link) $("fv-link").href=p.link;
+  const del=$("fv-del"); del.dataset.sure=""; del.textContent="삭제"; del.classList.toggle("hide",!!p.pending); del.disabled=false;
+  let src=full[p.id]||"";
+  if(!src&&p.pending&&p.blob){ fvUrl=URL.createObjectURL(p.blob); src=fvUrl; }
+  const low=tOf(p);
+  $("fv-img").src=src||low||""; $("fv-img").classList.toggle("hide",!(src||low));
+  $("fv-msg").textContent=src?"":"원본 불러오는 중…";
+  $("fv-prev").classList.toggle("hide",fv.i<=0); $("fv-next").classList.toggle("hide",fv.i>=fv.list.length-1);
+  if(!src&&!p.pending&&p.fileId){ const id=p.id; fetchFull(p).then(()=>{ if(fv.list[fv.i]&&fv.list[fv.i].id===id&&full[id]&&!$("fv").classList.contains("hide")){ $("fv-img").src=full[id]; $("fv-img").classList.remove("hide"); $("fv-msg").textContent=""; } else if(fv.list[fv.i]&&fv.list[fv.i].id===id) $("fv-msg").textContent=low?"":"사진을 불러오지 못했어요"; }); }
 }
-$("ph-close").onclick=()=>$("ov-photo").classList.add("hide");
+function fvGo(d){ const n=fv.i+d; if(n<0||n>=fv.list.length){ fvReset(); return; } fv.i=n; if(sv){ sv.idx=n; drawStore(); } drawViewer(); }
+$("fv-close").onclick=closeViewer;
+$("fv-prev").onclick=()=>fvGo(-1); $("fv-next").onclick=()=>fvGo(1);
+{ const st=$("fv-stage");
+  st.addEventListener("pointerdown",e=>{ if(e.target.closest("button")) return; st.setPointerCapture(e.pointerId); fv.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    fv.start={s:fv.s,x:fv.x,y:fv.y,pts:new Map(fv.pts),t:Date.now()}; });
+  st.addEventListener("pointermove",e=>{ if(!fv.pts.has(e.pointerId)||!fv.start) return; fv.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const a=[...fv.pts.values()], b=[...fv.start.pts.values()];
+    if(a.length>=2&&b.length>=2){ const d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y); fv.s=Math.max(1,Math.min(6,fv.start.s*d(a[0],a[1])/Math.max(10,d(b[0],b[1])))); if(fv.s===1){ fv.x=0; fv.y=0; } fvApply(); }
+    else if(a.length===1&&b.length===1){ const dx=a[0].x-b[0].x, dy=a[0].y-b[0].y; if(fv.s>1){ fv.x=fv.start.x+dx; fv.y=fv.start.y+dy; fvApply(); } else { fv.x=dx; fvApply(); } } });
+  const up=e=>{ if(!fv.pts.has(e.pointerId)) return; const startPts=fv.start?fv.start.pts:new Map(), b=startPts.get(e.pointerId), wasOne=startPts.size===1;
+    fv.pts.delete(e.pointerId);
+    if(wasOne&&b&&fv.s===1){ const dx=e.clientX-b.x, dy=e.clientY-b.y;
+      if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)){ fvGo(dx<0?1:-1); fv.start=null; return; }
+      if(dy>110&&Math.abs(dy)>Math.abs(dx)){ closeViewer(); fv.start=null; return; }
+      fvReset(); }
+    if(fv.s<1.05){ fvReset(); }
+    fv.start=fv.pts.size?{s:fv.s,x:fv.x,y:fv.y,pts:new Map(fv.pts),t:Date.now()}:null; };
+  st.addEventListener("pointerup",up); st.addEventListener("pointercancel",up);
+  st.addEventListener("wheel",e=>{ e.preventDefault(); fv.s=Math.max(1,Math.min(6,fv.s*(e.deltaY<0?1.15:1/1.15))); if(fv.s===1){fv.x=0;fv.y=0;} fvApply(); },{passive:false});
+}
+/* 보관함에서 사진 지우기: 시트 줄을 비우고 드라이브 원본은 휴지통으로 */
+async function deletePhoto(p,L){
+  const sheet=L?cfg.lensSheet:cfg.sheet, tab=L?LT:PT, last=L?"L":"M", width=L?12:13;
+  const ids=vals(await call("Google Sheets","get_values",{spreadsheetId:sheet,range:`${tab}!A2:A`},true)).map(c=>c[0]);
+  const i=ids.indexOf(p.id);
+  if(i>=0) await call("Google Sheets","update_values",{spreadsheetId:sheet,range:`${tab}!A${i+2}:${last}${i+2}`,values:[Array(width).fill("")]});
+  let driveOk=true; if(p.fileId){ try{ await call("Google Drive","trash_file",{fileId:p.fileId}); }catch(e){ driveOk=false; } }
+  const arr=L?lensRows:rows, k=arr.findIndex(x=>x.id===p.id); if(k>=0) arr.splice(k,1);
+  delete thumbs[p.id]; delete full[p.id];
+  return driveOk;
+}
+$("fv-del").onclick=async()=>{
+  const b=$("fv-del"), p=fv.list[fv.i]; if(!p||p.pending||!sv) return;
+  if(!mcp){ toast(why({code:"not_granted"}),true); return; }
+  if(b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="한 번 더 누르면 삭제"; return; }
+  b.disabled=true; b.textContent="지우는 중…";
+  try{ const ok=await deletePhoto(p,!!sv.lens);
+    toast(ok?"사진을 지웠어요":"앱에서 지웠어요. 드라이브 원본은 권한이 없어 남아 있어요.",!ok);
+    fv.list=photosOf(sv.name); if(fv.i>=fv.list.length) fv.i=fv.list.length-1;
+    sv.idx=Math.max(0,fv.i); drawStore(); if(sv.lens) renderLens(); else render(); drawHome();
+    if(!fv.list.length) closeViewer(); else drawViewer();
+  }catch(e){ toast(why(e),true); b.disabled=false; b.dataset.sure=""; b.textContent="삭제"; }
+};
 
 /* overlays */
-for(const id of["ov-queue","ov-place","ov-photo"]) $(id).addEventListener("click",e=>{ if(e.target.id===id) $(id).classList.add("hide"); });
-document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; for(const id of["ov-photo","ov-place","ov-queue"]) if(!$(id).classList.contains("hide")){ $(id).classList.add("hide"); return; } if(sv) $("s-close").click(); });
+for(const id of["ov-queue","ov-place"]) $(id).addEventListener("click",e=>{ if(e.target.id===id) $(id).classList.add("hide"); });
+document.addEventListener("keydown",e=>{ if(!$("fv").classList.contains("hide")){ if(e.key==="Escape") closeViewer(); if(e.key==="ArrowRight") fvGo(1); if(e.key==="ArrowLeft") fvGo(-1); return; } if(e.key!=="Escape") return; for(const id of["ov-place","ov-queue"]) if(!$(id).classList.contains("hide")){ $(id).classList.add("hide"); return; } if(sv) $("s-close").click(); });
 
 /* config */
 function drawCfg(){
@@ -602,16 +661,31 @@ drawCfg(); drawCam(); render(); drawQueue(); restore(); show(mode==="lens"?"lens
 { const at=ls.get("fl.capAt",0); ls.set("fl.capAt",0); if(at&&Date.now()-at<5*60000) setTimeout(()=>toast("카메라에서 돌아오는 동안 화면이 새로 열려 방금 찍은 사진이 들어오지 않았어요. 앨범 버튼으로 넣어 주세요.",true),600); }
 
 
-/* ---------- 깃허브 전용: 로그인 ---------- */
+/* ---------- 깃허브 전용: 로그인 (구글 계정 또는 팀 비밀번호) ---------- */
 function drawAuth(){
-  $("authbar").classList.toggle("hide",signedIn()||!CFG.clientId);
-  $("setupbar").classList.toggle("hide",!!CFG.clientId);
-  $("acct").textContent=G.email?`${G.email}`:"로그인 안 됨";
-  $("logout").classList.toggle("hide",!signedIn());
+  const any=!!(CFG.clientId||CFG.relayUrl);
+  $("authbar").classList.toggle("hide",connected()||!any);
+  $("a-google").classList.toggle("hide",!CFG.clientId); $("a-relay").classList.toggle("hide",!CFG.relayUrl);
+  $("setupbar").classList.toggle("hide",any);
+  $("acct").textContent=AUTH.mode==="relay"?(relayOn()?`${RELAY.name} (팀 비밀번호)`:"로그인 안 됨"):(G.email||"로그인 안 됨");
+  $("logout").classList.toggle("hide",!connected());
 }
-function syncAuth(){ mcp=signedIn()?GOOGLE_BRIDGE:null; drawAuth(); drawQueue(); }
-window.onAuthLost=()=>{ mcp=null; setTimeout(()=>{ drawAuth(); drawQueue(); },0); };
-document.addEventListener("click",e=>{ if(e.target.closest("[data-login]")) signIn(false); });
+function syncAuth(){ mcp=AUTH.mode==="relay"?(relayOn()?RELAY_BRIDGE:null):(signedIn()?GOOGLE_BRIDGE:null); drawAuth(); drawQueue(); }
+window.onAuthLost=e=>{ if(AUTH.mode==="relay"){ relayStop(); toast((e&&e.message)||"팀 비밀번호를 다시 입력해 주세요.",true); } mcp=null; setTimeout(()=>{ drawAuth(); drawQueue(); },0); };
+document.addEventListener("click",e=>{ if(e.target.closest("[data-login]")) signIn(false);
+  if(e.target.closest("[data-relay]")){ $("r-name").value=RELAY.name||""; $("r-pass").value=""; $("r-msg").textContent=""; $("ov-relay").classList.remove("hide"); setTimeout(()=>($("r-name").value?$("r-pass"):$("r-name")).focus(),60); } });
+$("r-close").onclick=()=>$("ov-relay").classList.add("hide");
+$("ov-relay").addEventListener("click",e=>{ if(e.target.id==="ov-relay") $("ov-relay").classList.add("hide"); });
+$("r-go").onclick=async()=>{
+  const name=$("r-name").value.trim().slice(0,30), pass=$("r-pass").value;
+  if(!name){ $("r-msg").textContent="이름을 입력해 주세요."; $("r-name").focus(); return; }
+  if(!pass){ $("r-msg").textContent="팀 비밀번호를 입력해 주세요."; $("r-pass").focus(); return; }
+  $("r-go").disabled=true; $("r-go").textContent="확인 중…"; $("r-msg").textContent="";
+  try{ await relayStart(name,pass); $("ov-relay").classList.add("hide"); syncAuth(); load(); loadLens(); pump(); toast(`${name}님, 시작했어요`); }
+  catch(e){ $("r-msg").textContent=e&&e.code==="auth"?((e.message&&!/비밀번호가 맞지/.test(e.message))?e.message:"비밀번호가 맞지 않아요."):whyGoogle(e); }
+  finally{ $("r-go").disabled=false; $("r-go").textContent="시작하기"; }
+};
+$("r-pass").addEventListener("keydown",e=>{ if(e.key==="Enter") $("r-go").click(); });
 $("logout").onclick=()=>{ signOut(); syncAuth(); };
 
 /* ---------- 깃허브 전용: 앱 안 카메라 ---------- */
@@ -625,17 +699,17 @@ function posNow(){ return pos&&Date.now()-pos.t<180000?{lat:pos.lat,lng:pos.lng}
 const camView=()=>!$("v-cam").classList.contains("hide")?"ws":!$("v-lens").classList.contains("hide")?"lens":"";
 const vidOf=v=>v==="lens"?$("lvideo"):$("video");
 function paintCam(){
-  for(const v of["ws","lens"]){ const on=live&&camView()===v; vidOf(v).classList.toggle("hide",!on); $(v==="lens"?"lvf":"vf").querySelector(".pill").classList.toggle("hide",on); }
+  for(const v of["ws","lens"]){ const on=live&&camView()===v; vidOf(v).classList.toggle("hide",!on); $(v==="lens"?"lvf":"vf").querySelector(".pill").classList.toggle("hide",on); $(v==="lens"?"lfsbtn":"fsbtn").classList.toggle("hide",!on); }
   drawZoom();
 }
 async function startCam(){
   const v=camView(); if(NATIVE_CAM||!v||document.hidden||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)) return;
-  if(stream){ const el=vidOf(v); if(el.srcObject!==stream){ el.srcObject=stream; el.play().catch(()=>{}); } paintCam(); return; }
+  if(stream){ const el=vidOf(v); if(el.srcObject!==stream){ el.srcObject=stream; el.play().catch(()=>{}); } paintCam(); fsResume(); return; }
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1440}},audio:false});
     if(!camView()||document.hidden){ stopCam(); return; }
     track=stream.getVideoTracks()[0]; live=true; setupZoom(); setupStill();
-    const el=vidOf(camView()); el.srcObject=stream; el.play().catch(()=>{}); paintCam();
+    const el=vidOf(camView()); el.srcObject=stream; el.play().catch(()=>{}); paintCam(); fsResume();
   }catch(e){ stream=null; live=false; if(!camTried&&e&&e.name==="NotAllowedError") toast("카메라 권한을 허용하면 앱 안에서 바로 찍을 수 있어요.",true); camTried=true; paintCam(); }
 }
 /* 사진 전용 촬영(ImageCapture): 영상 프레임이 아니라 카메라 최대 해상도 사진 */
@@ -645,13 +719,14 @@ async function setupStill(){ ic=null; icOpt=undefined; if(!window.ImageCapture||
     const pc=await Promise.race([ic.getPhotoCapabilities(),new Promise((_,j)=>setTimeout(()=>j(0),2500))]);
     if(pc&&pc.imageWidth&&pc.imageWidth.max&&pc.imageHeight&&pc.imageHeight.max) icOpt={imageWidth:pc.imageWidth.max,imageHeight:pc.imageHeight.max};
   }catch(e){} }
-function stopCam(){ ic=null; if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null; track=null; live=false; $("video").srcObject=null; $("lvideo").srcObject=null; paintCam(); }
+function stopCam(){ ic=null; if(fsOn) closeFs(false); if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null; track=null; live=false; $("video").srcObject=null; $("lvideo").srcObject=null; paintCam(); }
 function syncCam(){ if(camView()&&!document.hidden) startCam(); else stopCam(); }
 function setupZoom(){ zoomSteps=[];
   try{ const c=track.getCapabilities?track.getCapabilities():{}; if(c.zoom){ zoomSteps=[0.5,1,2].filter(z=>z>=c.zoom.min-0.01&&z<=c.zoom.max+0.01); zoomNow=Math.max(c.zoom.min,Math.min(1,c.zoom.max)); } }catch(e){}
   if(zoomSteps.length<2) zoomSteps=[]; }
 function drawZoom(){ const html=zoomSteps.map(z=>`<button type="button" class="${Math.abs(z-zoomNow)<.01?"on":""}" data-zoom="${z}" aria-label="${z}배 줌">${z}×</button>`).join("");
-  for(const v of["ws","lens"]){ const el=$(v==="lens"?"lzoom":"zoom"); el.innerHTML=html; el.classList.toggle("hide",!(live&&camView()===v&&zoomSteps.length)); } }
+  for(const v of["ws","lens"]){ const el=$(v==="lens"?"lzoom":"zoom"); el.innerHTML=html; el.classList.toggle("hide",!(live&&camView()===v&&zoomSteps.length)); }
+  const fz=$("fszoom"); fz.innerHTML=html; fz.classList.toggle("hide",!(fsOn&&live&&zoomSteps.length)); }
 document.addEventListener("click",async e=>{ const b=e.target.closest("[data-zoom]"); if(!b||!track) return; const z=+b.dataset.zoom; await shotChain;
   try{ await track.applyConstraints({advanced:[{zoom:z}]}); zoomNow=z; drawZoom(); }catch(err){} });
 document.addEventListener("visibilitychange",()=>{ syncCam(); if(!document.hidden) pump(); });
@@ -661,8 +736,8 @@ let shotChain=Promise.resolve(), stillFails=0, stillErrShown=false;
 function grab(){ const p=shotChain.then(grabOne,grabOne); shotChain=p.catch(()=>null); return p; }
 const withTimeout=(pr,ms)=>Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(Object.assign(new Error("시간 초과"),{name:"Timeout"})),ms))]);
 async function grabOne(){
-  const v=vidOf(camView()); if(!v) return null; const w=v.videoWidth,h=v.videoHeight; if(!w||!h) return null;
-  const fl=$(camView()==="lens"?"lflash":"flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+  const v=fsOn?$("fsvideo"):vidOf(camView()); if(!v) return null; const w=v.videoWidth,h=v.videoHeight; if(!w||!h) return null;
+  const fl=$(fsOn?"fsflash":camView()==="lens"?"lflash":"flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
   if(navigator.vibrate) navigator.vibrate(15);
   let err=null;
   if(ic){
@@ -686,6 +761,41 @@ async function grabOne(){
 }
 $("vf").onclick=$("shutter").onclick=async()=>{ if(!cur){ openPicker(); return; } watchPos(); if(!live){ $("cam").click(); return; } const f=await grab(); if(f) addShots([f]); };
 $("lvf").onclick=$("lshutter").onclick=async()=>{ if(!cur){ openPicker(); return; } watchPos(); if(!live){ $("lcam").click(); return; } const f=await grab(); if(f) addLens([f]); };
+
+
+/* ---------- 깃허브 전용: 전체 화면 촬영 ---------- */
+var fsOn=false, fsBack=false;
+const fsLens=()=>camView()==="lens";
+function openFs(){ if(!live||!camView()) return; fsOn=true; ls.set("fl.fs",1); $("fs").classList.remove("hide");
+  const v=$("fsvideo"); v.srcObject=stream; v.play().catch(()=>{});
+  if(!(history.state&&history.state.fs)) history.pushState({fs:1},""); drawFs(); drawZoom(); }
+function closeFs(remember){ if(!fsOn) return; fsOn=false; if(remember) ls.set("fl.fs",0); $("fs").classList.add("hide"); $("fsvideo").srcObject=null; drawZoom();
+  if(history.state&&history.state.fs) history.back(); }
+function fsResume(){ if(!fsOn&&ls.get("fl.fs",0)&&live&&camView()&&$("ov-place").classList.contains("hide")) openFs(); }
+window.addEventListener("popstate",()=>{ if(fsOn) closeFs(true); });
+function drawFs(){
+  if(!fsOn) return; const L=fsLens();
+  $("fs-name").textContent=cur?cur.name:"장소를 정해 주세요";
+  const ds=L?lensDrafts():myDrafts(), zd=L?ds:ds.filter(d=>d.zone===zone);
+  $("fs-zones").classList.toggle("hide",L);
+  if(!L) $("fs-zones").innerHTML=ZONES.map(z=>{ const n=ds.filter(x=>x.zone===z).length; return `<button type="button" class="${z===zone?"on":""}" data-fz="${esc(z)}" aria-pressed="${z===zone}">${esc(ZSHORT[z]||z)}${n?` <b>${n}</b>`:""}</button>`; }).join("");
+  $("fs-strip").classList.toggle("hide",!zd.length);
+  $("fs-strip").innerHTML=zd.map((d,i)=>`<div class="tw"><button class="tp" type="button" data-fd="${esc(d.id)}" aria-label="사진 ${i+1}${L?"":" 메모 쓰기"}"><img src="${okThumb(d.thumb)||d.url}" alt="">${d.note?"<u></u>":""}<i>${i+1}</i></button><button class="tdel" type="button" data-fx="${esc(d.id)}" aria-label="사진 ${i+1} 지우기"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join("");
+  const st=$("fs-strip"); st.scrollLeft=st.scrollWidth;
+  const last=ds[ds.length-1]; $("fs-album").innerHTML=last?`<img src="${okThumb(last.thumb)||last.url}" alt="">`:ALBUM;
+  $("fs-upload").disabled=!ds.length; $("fs-uptext").textContent=ds.length?`올리기 ${ds.length}`:"올리기";
+}
+{ const _dc=drawCam; drawCam=function(){ _dc(); drawFs(); }; const _dl=drawLens; drawLens=function(){ _dl(); drawFs(); }; }
+document.addEventListener("click",e=>{ if(e.target.closest("[data-fs]")){ e.stopPropagation(); openFs(); } },true);
+$("fs-close").onclick=()=>closeFs(true);
+$("fs-place").onclick=()=>{ fsBack=true; closeFs(false); openPicker(); };
+{ const _cp=closePicker; closePicker=function(){ _cp(); if(fsBack){ fsBack=false; if(ls.get("fl.fs",0)) setTimeout(openFs,50); } }; }
+$("fs-shutter").onclick=async()=>{ if(!cur){ fsBack=true; closeFs(false); openPicker(); return; } watchPos(); const f=await grab(); if(f) (fsLens()?addLens:addShots)([f]); };
+$("fs-album").onclick=()=>{ if(!cur){ fsBack=true; closeFs(false); openPicker(); return; } $(fsLens()?"lpick":"pick").click(); };
+$("fs-upload").onclick=()=>$(fsLens()?"lupload":"upload").click();
+$("fs-zones").onclick=e=>{ const b=e.target.closest("[data-fz]"); if(!b) return; zone=b.dataset.fz; editing=false; ls.set("fl.zone",zone); drawCam(); };
+$("fs-strip").onclick=e=>{ const x=e.target.closest("[data-fx]"); if(x){ const t=fsLens()?$("lstrip").querySelector(`[data-lx="${CSS.escape(x.dataset.fx)}"]`):$("strip").querySelector(`[data-x="${CSS.escape(x.dataset.fx)}"]`); if(t) t.click(); return; }
+  const d=e.target.closest("[data-fd]"); if(d&&!fsLens()){ closeFs(false); sel=d.dataset.fd; editing=true; drawCam(); setTimeout(()=>$("n-text").focus(),80); } };
 
 /* ---------- 깃허브 전용: 음성 메모 (말하면 글자로 입력) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -740,14 +850,14 @@ if(SR){ $("n-mic").classList.remove("hide"); $("s-mic").classList.remove("hide")
     o.innerHTML=`<div><b>로그인 완료</b><p>이 창을 닫고 홈 화면의 현장 기록 앱으로 돌아가 주세요.</p><button type="button">여기서 계속 쓰기</button></div>`;
     o.querySelector("button").onclick=()=>o.remove(); document.body.appendChild(o); }
   /* 다른 창에서 로그인이 끝나면 이 창도 바로 로그인 상태로 */
-  const pickUp=()=>{ if(signedIn()||!reloadToken()) return; syncAuth(); fetchEmail().then(drawAuth); load(); loadLens(); pump(); toast("로그인됨"); };
+  const pickUp=()=>{ if(AUTH.mode==="relay"||signedIn()||!reloadToken()) return; syncAuth(); fetchEmail().then(drawAuth); load(); loadLens(); pump(); toast("로그인됨"); };
   window.addEventListener("storage",e=>{ if(e.key==="fl.tok") pickUp(); });
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) pickUp(); });
   window.addEventListener("focus",pickUp);
   let tried=""; try{ tried=sessionStorage.getItem("fl.silentTried")||""; }catch(e){}
-  if(!signedIn()&&CFG.clientId&&G.email&&navigator.onLine&&!back&&!tried) signIn(true);
+  if(AUTH.mode!=="relay"&&!signedIn()&&CFG.clientId&&G.email&&navigator.onLine&&!back&&!tried) signIn(true);
   syncAuth(); syncCam();
-  if(mcp){ if(back.startsWith("ok")||!G.email) fetchEmail().then(drawAuth); load(); loadLens(); pump(); }
+  if(mcp){ if(AUTH.mode!=="relay"&&(back.startsWith("ok")||!G.email)) fetchEmail().then(drawAuth); load(); loadLens(); pump(); }
   if("serviceWorker" in navigator&&location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 }

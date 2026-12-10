@@ -1,9 +1,15 @@
 /* 구글 로그인(OAuth 리디렉트)과 시트·드라이브 저장 */
-const CFG=Object.assign({clientId:"",sheetId:"",folderId:"",lensSheetId:"",lensFolderId:"",domain:""},window.FIELDLOG_CONFIG||{});
+const CFG=Object.assign({clientId:"",sheetId:"",folderId:"",lensSheetId:"",lensFolderId:"",domain:"",relayUrl:""},window.FIELDLOG_CONFIG||{});
 const SCOPES="openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive";
 const G={token:"",exp:0,email:""};
 (function(){ try{ const t=JSON.parse(localStorage.getItem("fl.tok")||"null"); if(t&&t.exp>Date.now()){ G.token=t.token; G.exp=t.exp; } G.email=localStorage.getItem("fl.email")||""; }catch(e){} })();
 function signedIn(){ return !!G.token&&Date.now()<G.exp; }
+/* 접속 방식: "google"(구글 로그인) 또는 "relay"(팀 비밀번호, 구글 계정 없이) */
+const AUTH={ get mode(){ try{ return localStorage.getItem("fl.auth")||""; }catch(e){ return ""; } }, set mode(v){ try{ v?localStorage.setItem("fl.auth",v):localStorage.removeItem("fl.auth"); }catch(e){} } };
+const RELAY=(()=>{ try{ return JSON.parse(localStorage.getItem("fl.relay")||"null")||{}; }catch(e){ return {}; } })();
+const relayOn=()=>!!(CFG.relayUrl&&RELAY.pass&&RELAY.name&&AUTH.mode==="relay");
+const connected=()=>AUTH.mode==="relay"?relayOn():signedIn();
+const authorName=()=>AUTH.mode==="relay"?(RELAY.name||""):(G.email||"");
 /* 홈 화면 앱(설치형)으로 열렸는지 */
 function isStandalone(){ try{ return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true; }catch(e){ return false; } }
 /* 다른 창(로그인 창)에서 저장된 로그인 정보를 다시 읽기 */
@@ -20,7 +26,7 @@ function signIn(silent){
   if(CFG.domain) p.set("hd",CFG.domain);
   location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+p.toString());
 }
-function signOut(){ G.token=""; G.exp=0; G.email=""; try{ localStorage.removeItem("fl.tok"); localStorage.removeItem("fl.email"); }catch(e){} }
+function signOut(){ G.token=""; G.exp=0; G.email=""; try{ localStorage.removeItem("fl.tok"); localStorage.removeItem("fl.email"); }catch(e){} relayStop(); AUTH.mode=""; }
 /* "ok" | "error:<code>" | "" */
 function readRedirect(){
   if(!location.hash||location.hash.length<2) return "";
@@ -33,6 +39,7 @@ function readRedirect(){
   if(h.has("error")) return "error:"+h.get("error");
   G.token=h.get("access_token"); G.exp=Date.now()+(Math.max(60,+h.get("expires_in")||3600)-90)*1000;
   try{ localStorage.setItem("fl.tok",JSON.stringify({token:G.token,exp:G.exp})); sessionStorage.removeItem("fl.silentTried"); }catch(e){}
+  AUTH.mode="google";
   return want.app&&!isStandalone()?"ok:elsewhere":"ok";
 }
 async function api(url,opts={}){
@@ -78,6 +85,7 @@ const GOOGLE_BRIDGE={
       if(server==="Google Sheets"&&tool==="update_values"){ await sheetUpdate(input.spreadsheetId,input.range,input.values); return {payload:{}}; }
       if(server==="Google Drive"&&tool==="create_file"){ const c=input.base64Content; const mime=input.contentMimeType||"image/jpeg"; const blob=c&&c.$file?c.$file.data:new Blob([Uint8Array.from(atob(c),x=>x.charCodeAt(0))],{type:mime});
         const f=await driveUpload(input.parentId,input.title,blob,mime); return {payload:{id:f.id,viewUrl:f.webViewLink}}; }
+      if(server==="Google Drive"&&tool==="trash_file"){ await api("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(input.fileId)+"?supportsAllDrives=true",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})}); return {payload:{}}; }
       if(server==="Google Drive"&&tool==="download_file_content"){ const b=await driveGet(input.fileId); return {content:[{type:"image",mimeType:b.type||"image/jpeg",data:await blobToB64(b)}]}; }
       throw {code:"http",message:"지원하지 않는 요청: "+tool};
     }catch(e){ if(e&&e.code==="auth"&&window.onAuthLost) window.onAuthLost(); throw e; }
@@ -85,7 +93,8 @@ const GOOGLE_BRIDGE={
 };
 function whyGoogle(e){
   switch(e&&e.code){
-    case "auth":case "not_granted":return "로그인이 필요해요.";
+    case "auth":case "not_granted":return AUTH.mode==="relay"?((e&&e.message)||"팀 비밀번호를 다시 입력해 주세요."):"로그인이 필요해요.";
+    case "busy":return "동시에 올리는 사람이 많아요. 자동으로 다시 시도할게요.";
     case "forbidden":return "시트나 사진 폴더 권한이 없어요. 폴더 편집 권한을 요청해 주세요.";
     case "notfound":return "시트나 사진 폴더를 찾을 수 없어요. 권한이 없거나 ID가 달라요.";
     case "network":return "인터넷 연결이 없어요. 연결되면 자동으로 올려요.";
@@ -93,3 +102,32 @@ function whyGoogle(e){
     default:return "오류: "+String((e&&e.message)||e).slice(0,160);
   }
 }
+
+/* ---------- 구글 계정 없이: 팀 비밀번호 + 앱스 스크립트 중계 ---------- */
+async function relayCall(action,input){
+  let r; try{ r=await fetch(CFG.relayUrl,{method:"POST",body:JSON.stringify({pass:RELAY.pass,name:RELAY.name,action,input:input||{}})}); }
+  catch(e){ throw {code:"network",retryable:true}; }
+  if(!r.ok) throw {code:"server",status:r.status,retryable:true};
+  let j; try{ j=await r.json(); }catch(e){ throw {code:"server",message:"중계 응답을 읽지 못했어요",retryable:true}; }
+  if(!j.ok) throw {code:j.code||"http",message:j.message||"",retryable:j.code==="busy"||j.code==="server"};
+  return j.result;
+}
+async function relayStart(name,pass){
+  const old={name:RELAY.name,pass:RELAY.pass}; RELAY.name=name; RELAY.pass=pass;
+  try{ await relayCall("ping"); }catch(e){ RELAY.name=old.name; RELAY.pass=old.pass; throw e; }
+  try{ localStorage.setItem("fl.relay",JSON.stringify({name,pass})); }catch(e){}
+  AUTH.mode="relay";
+}
+function relayStop(){ RELAY.pass=""; try{ localStorage.setItem("fl.relay",JSON.stringify({name:RELAY.name||""})); }catch(e){} }
+const RELAY_BRIDGE={
+  async listTools(){ return {fileArgs:true,servers:[]}; },
+  async callTool(server,tool,input){
+    try{
+      if(tool==="create_file"){ const c=input.base64Content; const data=c&&c.$file?await blobToB64(c.$file.data):c; return {payload:await relayCall("create_file",Object.assign({},input,{base64Content:data}))}; }
+      if(tool==="download_file_content") return await relayCall("download_file_content",input);
+      if(tool==="trash_file") return {payload:await relayCall("trash_file",input)};
+      if(tool==="get_values"||tool==="append_values"||tool==="update_values") return {payload:await relayCall(tool,input)};
+      throw {code:"http",message:"지원하지 않는 요청: "+tool};
+    }catch(e){ if(e&&e.code==="auth"&&window.onAuthLost) window.onAuthLost(e); throw e; }
+  }
+};
