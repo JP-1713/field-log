@@ -74,14 +74,16 @@ function drawHome(){
 }
 
 /* data views */
-function pending(L=isL()){ return queue.filter(b=>(b.mode==="lens")===L).flatMap(b=>b.shots.map(s=>({id:s.id,when:s.when,name:b.place&&b.place.name||NOPLACE,address:b.place&&b.place.address||"",map:b.place&&b.place.map||"",zone:s.zone||"",note:s.note||"",thumb:s.thumb,blob:s.blob,pending:true}))); }
-const rowsOf=(L=isL())=>L?lensRows:rows, tabOf=(L=isL())=>L?lensTab:storeTab;
+function pending(L=isL()){ return queue.filter(b=>(b.mode==="lens")===L).flatMap(b=>b.shots.map(s=>({id:s.id,when:s.when,name:b.place&&b.place.name||NOPLACE,address:b.place&&b.place.address||"",map:b.place&&b.place.map||"",zone:s.zone||"",note:s.note||"",thumb:s.thumb,blob:s.blob,pending:true}))).filter(p=>!goneP.has(pk(L,p.name))); }
+/* 되돌리기 시간 동안 숨겨 둔 사진·장소 */
+const gone=new Set(), goneP=new Set(), pk=(L,n)=>(L?"l:":"w:")+n;
+const rowsOf=(L=isL())=>(L?lensRows:rows).filter(x=>!gone.has(x.id)&&!goneP.has(pk(L,x.name))), tabOf=(L=isL())=>L?lensTab:storeTab;
 function photosOf(name,L=isL()){ return [...pending(L),...rowsOf(L)].filter(p=>p.name===name).sort((a,b)=>b.when.localeCompare(a.when)); }
 function places(){
   const m=new Map();
   const add=(p,when)=>{ if(!p||!p.name) return; const o=m.get(p.name)||{name:p.name,address:"",map:"",n:0,last:""};
     if(p.address&&!o.address) o.address=p.address; if(p.map&&!o.map) o.map=p.map; if(when){o.n++; if(when>o.last) o.last=when;} m.set(p.name,o); };
-  [...pending(),...rowsOf()].forEach(r=>{ if(r.name!==NOPLACE) add(r,r.when); }); Object.values(tabOf()).forEach(s=>add(s)); localPlaces.forEach(p=>add(p)); drafts.forEach(d=>{ if((d.mode==="lens")===isL()) add(d.place); }); if(cur) add(cur);
+  [...pending(),...rowsOf()].forEach(r=>{ if(r.name!==NOPLACE) add(r,r.when); }); Object.values(tabOf()).forEach(s=>{ if(!goneP.has(pk(isL(),s.name))) add(s); }); localPlaces.forEach(p=>{ if(!goneP.has(pk(isL(),p.name))) add(p); }); drafts.forEach(d=>{ if((d.mode==="lens")===isL()) add(d.place); }); if(cur) add(cur);
   return [...m.values()].sort((a,b)=>(b.last||"").localeCompare(a.last||""));
 }
 function setCur(p){ cur={name:p.name.trim(),address:(p.address||"").trim(),map:httpsOnly(p.map)}; curBy[mk()]=cur; ls.set(isL()?"fl.lcur":"fl.cur",cur);
@@ -357,7 +359,7 @@ function stores(L=isL()){
   const m=new Map(), tab=tabOf(L);
   const get=k=>{ if(!m.has(k)) m.set(k,{name:k,photos:[]}); return m.get(k); };
   [...pending(L),...rowsOf(L)].forEach(p=>get(p.name).photos.push(p));
-  Object.keys(tab).forEach(k=>get(k));
+  Object.keys(tab).forEach(k=>{ if(!goneP.has(pk(L,k))) get(k); });
   return [...m.values()].map(s=>{ const t=tab[s.name]||{}; s.photos.sort((a,b)=>b.when.localeCompare(a.when));
     s.grade=t.grade||""; s.feats=t.feats||[]; s.memo=t.memo||"";
     s.address=t.address||(s.photos.find(p=>p.address)||{}).address||""; s.map=t.map||(s.photos.find(p=>p.map)||{}).map||"";
@@ -375,22 +377,22 @@ function render(){
   $("out").innerHTML=list.map(s=>{ const g=gradeOf(s.grade);
     const zl=ZONES.filter(z=>s.zc[z]).map(z=>`${ZSHORT[z]} ${s.zc[z]}`).join(" · ");
     const right=[district(s.address),s.last?rel(s.last):""].filter(Boolean).join(" · ");
-    return `<button class="pc" type="button" data-store="${esc(s.name)}"><div class="ph">${g?`<span class="gb g${g[0]}">${g[2]}</span>`:`<span class="gb g0">기록 전</span>`}<h3>${esc(s.name)}</h3><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute);flex:none" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+    return wrapCard(s,`<button class="pc" type="button" data-store="${esc(s.name)}"><div class="ph">${g?`<span class="gb g${g[0]}">${g[2]}</span>`:`<span class="gb g0">기록 전</span>`}<h3>${esc(s.name)}</h3><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute);flex:none" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
       <div class="pl">${esc(zl||"사진 없음")}${right?` <span>· ${esc(right)}</span>`:""}</div>
       ${s.thumbs.length?`<div class="thumbs">${s.thumbs.map(t=>`<i style="background-image:url('${t}')"></i>`).join("")}</div>`:""}
       ${s.feats.length?`<div class="hts">${s.feats.slice(0,4).map(f=>`<span>#${esc(f.replace(/\s|있음/g,""))}</span>`).join("")}</div>`:""}
-      <div class="pf">${s.pending?`<span class="wait">업로드 대기 ${s.pending}</span>`:`<span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg>업로드 완료</span>`}<span>사진 ${s.photos.length}장</span></div></button>`; }).join("");
+      <div class="pf">${s.pending?`<span class="wait">업로드 대기 ${s.pending}</span>`:`<span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg>업로드 완료</span>`}<span>사진 ${s.photos.length}장</span></div></button>`); }).join("");
 }
 $("filters").onclick=e=>{ const b=e.target.closest("[data-f]"); if(!b) return; filter=b.dataset.f; render(); };
 $("searchbtn").onclick=()=>{ $("searchbox").classList.toggle("hide"); if(!$("searchbox").classList.contains("hide")) $("q").focus(); };
 $("q").oninput=render;
 $("reload").onclick=()=>{ thumbs={}; load(); };
-$("out").onclick=e=>{ if(e.target.id==="gocam"){ show("cam"); return; } const c=e.target.closest("[data-store]"); if(c) openStore(c.dataset.store); };
+$("out").onclick=e=>{ if(e.target.id==="gocam"){ show("cam"); return; } if(cardTap(e,false)) return; const c=e.target.closest("[data-store]"); if(c) openStore(c.dataset.store); };
 
 /* store: survey record */
 function openStore(name){
   const s=stores().find(x=>x.name===name); if(!s) return;
-  sv={name,idx:0,grade:s.grade,feats:new Set(s.feats),memo:s.memo,dirty:false,lens:isL()};
+  sv={name,idx:0,grade:s.grade,feats:new Set(s.feats),memo:s.memo,dirty:false,lens:isL()}; selPh.on=false; selPh.set.clear(); drawSelPh();
   $("v-store").classList.toggle("lensmode",isL());
   $("s-title").textContent=isL()?"현장 기록":"답사 기록 시트"; $("s-brand").textContent=isL()?"렌즈 보관함":"답사 보관함"; $("s-plabel").textContent=isL()?"장소":"매장";
   $("s-memo").placeholder=isL()?"작업 내용, 특이 사항, 다음 할 일":"입점 매대, 취급 브랜드, 점주 반응";
@@ -417,7 +419,8 @@ function drawStore(){
   const feats=[...new Set([...BASE_FEAT,...customFeat,...sv.feats])];
   $("s-feat").innerHTML=feats.map(f=>`<button class="c ft${sv.feats.has(f)?" on":""}" type="button" data-f="${esc(f)}" aria-pressed="${sv.feats.has(f)}">${esc(f)}</button>`).join("")+`<button class="c add" type="button" id="s-newfeat">+ 추가</button>`;
   $("s-pcount").textContent=`사진 ${ps.length}장`;
-  $("s-photos").innerHTML=ps.map((x,i)=>{ const t=x.pending?"":tOf(x); return `<button type="button" class="${i===sv.idx?"on":""}" data-i="${i}" aria-label="${esc(x.zone||"")} 사진 ${i+1}" style="${t?`background-image:url('${t}')`:""}">${x.pending?`<u>대기</u>`:""}<i>${esc(ZSHORT[x.zone]||"")}</i></button>`; }).join("");
+  $("s-photos").classList.toggle("selecting",selPh.on);
+  $("s-photos").innerHTML=ps.map((x,i)=>{ const t=x.pending?"":tOf(x), ck=selPh.set.has(x.id); return `<button type="button" class="${i===sv.idx&&!selPh.on?"on":""}${ck?" ck":""}${x.pending?" pend":""}" data-i="${i}" data-pid="${esc(x.id)}" aria-pressed="${selPh.on?ck:i===sv.idx}" aria-label="${esc(x.zone||"")} 사진 ${i+1}${x.pending?" 업로드 대기":""}" style="${t?`background-image:url('${t}')`:""}">${x.pending?`<u>대기</u>`:""}<i>${esc(ZSHORT[x.zone]||"")}</i><b class="ckm" aria-hidden="true">${CHECK}</b></button>`; }).join("");
   ps.forEach((x,i)=>{ if(x.pending&&x.blob){ const b=$("s-photos").children[i]; if(b){ const u=URL.createObjectURL(x.blob); blobUrls.push(u); b.style.backgroundImage=`url('${u}')`; } } });
   $("s-save").disabled=!sv.dirty;
   if(has&&!p.pending&&p.fileId&&!full[p.id]) fetchFull(p);
@@ -434,7 +437,9 @@ function step(d){ if(!sv) return; const n=photosOf(sv.name).length; if(n<2) retu
 $("prev").onclick=()=>step(-1); $("next").onclick=()=>step(1);
 let tx=null; $("shot").addEventListener("touchstart",e=>{tx=e.touches[0].clientX},{passive:true});
 $("shot").addEventListener("touchend",e=>{ if(tx==null) return; const dx=e.changedTouches[0].clientX-tx; tx=null; if(Math.abs(dx)>40) step(dx<0?1:-1); });
-$("s-photos").onclick=e=>{ const b=e.target.closest("[data-i]"); if(!b) return; const n=+b.dataset.i; if(n===sv.idx){ openViewer(n); return; } sv.idx=n; drawStore(); };
+$("s-photos").onclick=e=>{ const b=e.target.closest("[data-i]"); if(!b) return; if(Date.now()-lpAt<450) return;
+  if(selPh.on){ togglePh(b); return; }
+  const n=+b.dataset.i; if(n===sv.idx){ openViewer(n); return; } sv.idx=n; drawStore(); };
 $("s-expand").onclick=e=>{ e.stopPropagation(); if(sv) openViewer(sv.idx); };
 $("shot").addEventListener("click",e=>{ if(e.target.closest(".nav,.expand")||!sv||$("shotimg").classList.contains("hide")) return; openViewer(sv.idx); });
 function dirty(){ sv.dirty=true; $("s-save").disabled=false; }
@@ -571,12 +576,12 @@ function renderLens(){
   const list=all.filter(s=>!q||(s.name+" "+s.address+" "+s.memo).toLowerCase().includes(q));
   if(!list.length){ $("lout").innerHTML=`<p class="empty">찾는 장소가 없어요</p>`; return; }
   $("lout").innerHTML=list.map(s=>{ const right=[district(s.address),s.last?rel(s.last):""].filter(Boolean).join(" · ");
-    return `<button class="pc" type="button" data-lstore="${esc(s.name)}"><div class="ph">${s.memo?`<span class="gb gA">기록 있음</span>`:`<span class="gb g0">기록 전</span>`}<h3>${esc(s.name)}</h3><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute);flex:none" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+    return wrapCard(s,`<button class="pc" type="button" data-lstore="${esc(s.name)}"><div class="ph">${s.memo?`<span class="gb gA">기록 있음</span>`:`<span class="gb g0">기록 전</span>`}<h3>${esc(s.name)}</h3><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute);flex:none" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
       <div class="pl">${esc(s.memo?s.memo.replace(/\s+/g," ").slice(0,48):"메모 없음")}${right?` <span>· ${esc(right)}</span>`:""}</div>
       ${s.thumbs.length?`<div class="thumbs">${s.thumbs.map(t=>`<i style="background-image:url('${t}')"></i>`).join("")}</div>`:""}
-      <div class="pf">${s.pending?`<span class="wait">업로드 대기 ${s.pending}</span>`:`<span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg>업로드 완료</span>`}<span>사진 ${s.photos.length}장</span></div></button>`; }).join("");
+      <div class="pf">${s.pending?`<span class="wait">업로드 대기 ${s.pending}</span>`:`<span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg>업로드 완료</span>`}<span>사진 ${s.photos.length}장</span></div></button>`); }).join("");
 }
-$("lout").onclick=e=>{ if(e.target.id==="golens"){ show("lens"); return; } const c=e.target.closest("[data-lstore]"); if(c) openStore(c.dataset.lstore); };
+$("lout").onclick=e=>{ if(e.target.id==="golens"){ show("lens"); return; } if(cardTap(e,true)) return; const c=e.target.closest("[data-lstore]"); if(c) openStore(c.dataset.lstore); };
 $("lq").oninput=renderLens;
 $("lsearchbtn").onclick=()=>{ $("lsearchbox").classList.toggle("hide"); if(!$("lsearchbox").classList.contains("hide")) $("lq").focus(); };
 $("lreload").onclick=()=>loadLens();
@@ -594,7 +599,7 @@ function drawViewer(){
   $("fv-cnt").textContent=`${fv.i+1}/${fv.list.length}`;
   $("fv-note").textContent=p.note||""; $("fv-note").classList.toggle("hide",!p.note);
   $("fv-link").classList.toggle("hide",!p.link); if(p.link) $("fv-link").href=p.link;
-  const del=$("fv-del"); del.dataset.sure=""; del.textContent="삭제"; del.classList.toggle("hide",!!p.pending); del.disabled=false;
+  const del=$("fv-del"); del.classList.toggle("hide",!!p.pending);
   let src=full[p.id]||"";
   if(!src&&p.pending&&p.blob){ fvUrl=URL.createObjectURL(p.blob); src=fvUrl; }
   const low=tOf(p);
@@ -625,28 +630,121 @@ $("fv-prev").onclick=()=>fvGo(-1); $("fv-next").onclick=()=>fvGo(1);
   st.addEventListener("wheel",e=>{ e.preventDefault(); fv.s=Math.max(1,Math.min(6,fv.s*(e.deltaY<0?1.15:1/1.15))); if(fv.s===1){fv.x=0;fv.y=0;} fvApply(); },{passive:false});
 }
 /* 보관함에서 사진 지우기: 시트 줄을 비우고 드라이브 원본은 휴지통으로 */
-async function deletePhoto(p,L){
-  const sheet=L?cfg.lensSheet:cfg.sheet, tab=L?LT:PT, last=L?"L":"M", width=L?12:13;
-  const ids=vals(await call("Google Sheets","get_values",{spreadsheetId:sheet,range:`${tab}!A2:A`},true)).map(c=>c[0]);
-  const i=ids.indexOf(p.id);
-  if(i>=0) await call("Google Sheets","update_values",{spreadsheetId:sheet,range:`${tab}!A${i+2}:${last}${i+2}`,values:[Array(width).fill("")]});
-  let driveOk=true; if(p.fileId){ try{ await call("Google Drive","trash_file",{fileId:p.fileId}); }catch(e){ driveOk=false; } }
-  const arr=L?lensRows:rows, k=arr.findIndex(x=>x.id===p.id); if(k>=0) arr.splice(k,1);
-  delete thumbs[p.id]; delete full[p.id];
-  return driveOk;
-}
-$("fv-del").onclick=async()=>{
-  const b=$("fv-del"), p=fv.list[fv.i]; if(!p||p.pending||!sv) return;
-  if(!mcp){ toast(why({code:"not_granted"}),true); return; }
-  if(b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="한 번 더 누르면 삭제"; return; }
-  b.disabled=true; b.textContent="지우는 중…";
-  try{ const ok=await deletePhoto(p,!!sv.lens);
-    toast(ok?"사진을 지웠어요":"앱에서 지웠어요. 드라이브 원본은 권한이 없어 남아 있어요.",!ok);
-    fv.list=photosOf(sv.name); if(fv.i>=fv.list.length) fv.i=fv.list.length-1;
-    sv.idx=Math.max(0,fv.i); drawStore(); if(sv.lens) renderLens(); else render(); drawHome();
-    if(!fv.list.length) closeViewer(); else drawViewer();
-  }catch(e){ toast(why(e),true); b.disabled=false; b.dataset.sure=""; b.textContent="삭제"; }
+$("fv-del").onclick=()=>{
+  const p=fv.list[fv.i]; if(!p||p.pending||!sv) return;
+  scheduleDelete({L:!!sv.lens,photos:[p],places:[],label:"사진 1장을 지웠어요"});
+  fv.list=photosOf(sv.name); if(fv.i>=fv.list.length) fv.i=fv.list.length-1;
+  if(!fv.list.length) closeViewer(); else drawViewer();
 };
+
+
+/* ---------- 보관함 삭제: 장소 통째 / 사진 여러 장, 5초 안에 되돌리기 ---------- */
+const TRASH_I=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>`;
+const selP={on:false,L:false,set:new Set()}, selPh={on:false,set:new Set()};
+let delJob=null, snackT=0, swipeAt=0, lpAt=0;
+const wrapCard=(s,html)=>`<div class="swc${selP.on&&selP.set.has(s.name)?" ck":""}" data-sw="${esc(s.name)}"><button class="swdel" type="button" data-swdel="${esc(s.name)}" tabindex="-1" aria-label="${esc(s.name)} 삭제">${TRASH_I}<span>삭제</span></button>${html}<b class="ckm" aria-hidden="true">${CHECK}</b></div>`;
+function refreshAll(){ render(); renderLens(); drawHome(); if(sv){ if(goneP.has(pk(sv.lens,sv.name))){ const L=sv.lens; sv=null; show(L?"larch":"arch"); } else drawStore(); } drawSelBar(); }
+function hideSnack(){ const s=$("snack"); s.classList.remove("in"); setTimeout(()=>{ if(!s.classList.contains("in")) s.classList.add("hide"); },200); }
+function snack(msg,undo){ const s=$("snack"); $("snack-t").textContent=msg; $("snack-u").classList.toggle("hide",!undo);
+  s.classList.remove("hide"); void s.offsetWidth; s.classList.add("in"); clearTimeout(snackT); snackT=setTimeout(hideSnack,undo?5000:2200); }
+function scheduleDelete(j){
+  if(delJob) commitDelete();
+  j.photos=(j.photos||[]).filter(p=>!p.pending); j.places=j.places||[];
+  if(!j.photos.length&&!j.places.length) return;
+  j.photos.forEach(p=>gone.add(p.id)); j.places.forEach(n=>goneP.add(pk(j.L,n)));
+  delJob=j; j.timer=setTimeout(commitDelete,5200);
+  if(navigator.vibrate) navigator.vibrate(12);
+  refreshAll(); snack(j.label,true);
+}
+function unhide(j){ j.photos.forEach(p=>gone.delete(p.id)); j.places.forEach(n=>goneP.delete(pk(j.L,n))); }
+$("snack-u").onclick=()=>{ const j=delJob; if(!j) return; clearTimeout(j.timer); delJob=null; unhide(j); refreshAll(); snack("되돌렸어요",false); };
+async function commitDelete(){ const j=delJob; if(!j) return; delJob=null; clearTimeout(j.timer);
+  try{ await doDelete(j); }catch(e){ unhide(j); refreshAll(); toast("지우지 못했어요. "+why(e),true); } }
+async function clearRows(sheet,tab,last,width,keys){
+  if(!keys.length) return;
+  const want=new Set(keys), col=vals(await call("Google Sheets","get_values",{spreadsheetId:sheet,range:`${tab}!A2:A`},true)).map(c=>c[0]), rs=[];
+  col.forEach((v,i)=>{ if(want.has(v)) rs.push(i+2); });
+  for(let k=0;k<rs.length;){ const a=rs[k]; let b=a; while(k+1<rs.length&&rs[k+1]===b+1){ k++; b++; } k++;
+    await call("Google Sheets","update_values",{spreadsheetId:sheet,range:`${tab}!A${a}:${last}${b}`,values:Array.from({length:b-a+1},()=>Array(width).fill(""))}); }
+}
+async function doDelete(j){
+  if(!mcp) throw {code:"not_granted"};
+  const L=j.L, sheet=L?cfg.lensSheet:cfg.sheet, arr=L?lensRows:rows;
+  const byId=new Map(); j.photos.forEach(p=>byId.set(p.id,p)); arr.filter(x=>j.places.includes(x.name)).forEach(p=>byId.set(p.id,p));
+  const all=[...byId.values()];
+  await clearRows(sheet,L?LT:PT,L?"L":"M",L?12:13,all.map(p=>p.id));
+  if(j.places.length) await clearRows(sheet,L?LPT:ST,L?"F":"H",L?6:8,j.places);
+  for(let k=arr.length-1;k>=0;k--) if(byId.has(arr[k].id)) arr.splice(k,1);
+  all.forEach(p=>{ delete thumbs[p.id]; delete full[p.id]; });
+  if(j.places.length){ const tab=L?lensTab:storeTab, key=L?"lens":"ws";
+    j.places.forEach(n=>delete tab[n]);
+    placesBy[key]=placesBy[key].filter(p=>!j.places.includes(p.name)); ls.set(L?"fl.lplaces":"fl.places",placesBy[key]); if(mk()===key) localPlaces=placesBy[key]; }
+  unhide(j); refreshAll();
+  let fail=0; for(const p of all){ if(!p.fileId) continue; try{ await call("Google Drive","trash_file",{fileId:p.fileId}); }catch(e){ fail++; } }
+  if(fail) toast(`앱에서는 지웠어요. 드라이브 원본 ${fail}장은 권한이 없어 남아 있어요.`,true);
+}
+window.addEventListener("pagehide",()=>commitDelete());
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) commitDelete(); });
+function placeDelete(names,L){
+  const busy=names.filter(n=>pending(L).some(p=>p.name===n));
+  if(busy.length){ toast(`업로드 중인 사진이 있어서 '${busy[0]}' 장소는 올라간 뒤 지울 수 있어요.`,true); names=names.filter(n=>!busy.includes(n)); }
+  if(!names.length) return;
+  const n=names.reduce((a,nm)=>a+photosOf(nm,L).length,0);
+  scheduleDelete({L,photos:[],places:names,label:names.length===1?`'${names[0]}' 장소와 사진 ${n}장을 지웠어요`:`장소 ${names.length}곳, 사진 ${n}장을 지웠어요`});
+}
+/* 장소 카드: 왼쪽으로 밀면 삭제 버튼, 길게 누르면 여러 개 선택 */
+function cardTap(e,L){
+  if(Date.now()-swipeAt<350||Date.now()-lpAt<450) return true;
+  const del=e.target.closest("[data-swdel]"); if(del){ placeDelete([del.dataset.swdel],L); return true; }
+  const w=e.target.closest(".swc"); if(!w) return false;
+  if(selP.on){ selP.set.has(w.dataset.sw)?selP.set.delete(w.dataset.sw):selP.set.add(w.dataset.sw); w.classList.toggle("ck",selP.set.has(w.dataset.sw)); drawSelBar(); return true; }
+  if(w.classList.contains("open")){ w.classList.remove("open"); return true; }
+  closeSwipes(); return false;
+}
+function closeSwipes(except){ document.querySelectorAll(".swc.open").forEach(x=>{ if(x!==except) x.classList.remove("open"); }); }
+function setSelP(on,L,first){ selP.on=on; selP.L=!!L; selP.set.clear(); if(first) selP.set.add(first); closeSwipes();
+  document.querySelectorAll(".sellist").forEach(x=>x.classList.toggle("selmode",on)); render(); renderLens(); drawSelBar(); }
+function drawSelBar(){ const on=selP.on; $("selbar").classList.toggle("hide",!on); if(!on) return;
+  const n=selP.set.size; $("sel-count").textContent=n?`${n}곳 선택`:"장소를 고르세요"; $("sel-del").disabled=!n;
+  $("selbtn").textContent=$("lselbtn").textContent="취소"; }
+$("sel-cancel").onclick=()=>{ setSelP(false); $("selbtn").textContent=$("lselbtn").textContent="선택"; };
+$("sel-del").onclick=()=>{ const names=[...selP.set], L=selP.L; $("sel-cancel").click(); placeDelete(names,L); };
+$("selbtn").onclick=()=>{ if(selP.on) $("sel-cancel").click(); else setSelP(true,false); };
+$("lselbtn").onclick=()=>{ if(selP.on) $("sel-cancel").click(); else setSelP(true,true); };
+function swipeable(box,L){
+  let st=null, lp=0;
+  box.addEventListener("pointerdown",e=>{ const w=e.target.closest(".swc"); if(!w||e.target.closest(".swdel")||e.button>0) return;
+    st={w,card:w.querySelector(".pc"),x:e.clientX,y:e.clientY,dx:0,drag:false,base:w.classList.contains("open")?-92:0,id:e.pointerId};
+    clearTimeout(lp); if(!selP.on) lp=setTimeout(()=>{ if(st&&!st.drag){ lpAt=Date.now(); if(navigator.vibrate) navigator.vibrate(18); setSelP(true,L,w.dataset.sw); st=null; } },480); });
+  box.addEventListener("pointermove",e=>{ if(!st||e.pointerId!==st.id) return; const dx=e.clientX-st.x, dy=e.clientY-st.y;
+    if(!st.drag){ if(Math.abs(dx)>8||Math.abs(dy)>8) clearTimeout(lp);
+      if(selP.on) return;
+      if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.3){ st.drag=true; closeSwipes(st.w); st.w.classList.add("dragging"); try{ st.card.setPointerCapture(e.pointerId); }catch(_){} }
+      else if(Math.abs(dy)>10){ st=null; return; } else return; }
+    st.dx=dx; const x=Math.max(-128,Math.min(0,st.base+dx)); st.card.style.transform=`translateX(${x}px)`; });
+  const end=()=>{ clearTimeout(lp); if(!st) return; const s=st; st=null; if(!s.drag) return;
+    s.w.classList.remove("dragging"); s.card.style.transform=""; s.w.classList.toggle("open",s.base+s.dx<-46); swipeAt=Date.now(); };
+  box.addEventListener("pointerup",end); box.addEventListener("pointercancel",end);
+  box.addEventListener("contextmenu",e=>{ if(e.target.closest(".swc")) e.preventDefault(); });
+}
+swipeable($("out"),false); swipeable($("lout"),true);
+/* 장소 안 사진: 선택해서 여러 장 지우기 */
+function drawSelPh(){ const on=selPh.on; $("s-selfoot").classList.toggle("hide",!on); $("s-foot").classList.toggle("hide",on);
+  $("s-sel").textContent=on?"취소":"선택"; const n=selPh.set.size; $("s-seldel").disabled=!n; $("s-seldel").textContent=n?`사진 ${n}장 삭제`:"사진을 고르세요"; }
+function togglePh(b){ if(b.classList.contains("pend")){ toast("업로드 중인 사진은 올라간 뒤 지울 수 있어요."); return; }
+  const id=b.dataset.pid; selPh.set.has(id)?selPh.set.delete(id):selPh.set.add(id); b.classList.toggle("ck",selPh.set.has(id)); b.setAttribute("aria-pressed",selPh.set.has(id)); drawSelPh(); }
+function setSelPh(on,first){ selPh.on=on; selPh.set.clear(); if(first&&!first.classList.contains("pend")) selPh.set.add(first.dataset.pid); drawStore(); drawSelPh(); }
+$("s-sel").onclick=()=>setSelPh(!selPh.on);
+$("s-selcancel").onclick=()=>setSelPh(false);
+$("s-seldel").onclick=()=>{ if(!sv) return; const ps=photosOf(sv.name).filter(p=>selPh.set.has(p.id)); setSelPh(false);
+  scheduleDelete({L:!!sv.lens,photos:ps,places:[],label:`사진 ${ps.length}장을 지웠어요`}); };
+$("s-delplace").onclick=()=>{ if(!sv) return; const L=!!sv.lens, name=sv.name; sv.dirty=false; placeDelete([name],L); };
+{ let lp=0, sx=0, sy=0; const g=$("s-photos");
+  g.addEventListener("pointerdown",e=>{ const b=e.target.closest("[data-i]"); if(!b||selPh.on) return; sx=e.clientX; sy=e.clientY; clearTimeout(lp);
+    lp=setTimeout(()=>{ lpAt=Date.now(); if(navigator.vibrate) navigator.vibrate(18); setSelPh(true,b); },480); });
+  g.addEventListener("pointermove",e=>{ if(Math.abs(e.clientX-sx)>8||Math.abs(e.clientY-sy)>8) clearTimeout(lp); });
+  ["pointerup","pointercancel","pointerleave"].forEach(ev=>g.addEventListener(ev,()=>clearTimeout(lp)));
+  g.addEventListener("contextmenu",e=>e.preventDefault()); }
 
 /* overlays */
 for(const id of["ov-queue","ov-place"]) $(id).addEventListener("click",e=>{ if(e.target.id===id) $(id).classList.add("hide"); });

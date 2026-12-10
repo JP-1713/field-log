@@ -296,6 +296,48 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .shot .nav{width:26%}
 .cap{right:54px}
 
+/* 모션 기준값 */
+:root{--ease-out:cubic-bezier(.05,.7,.1,1);--ease-in:cubic-bezier(.3,0,.8,.15);--ease-std:cubic-bezier(.2,0,0,1)}
+/* 헤더 글자 버튼 */
+.tbtn{height:32px;padding:0 12px;border:0;border-radius:999px;background:var(--soft);color:var(--ink);font-size:13px;font-weight:700}
+.tbtn:active{transform:scale(.96)}
+.flrow{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.flrow .fl{margin:0}
+/* 장소 카드: 밀어서 삭제 */
+.swc{position:relative;margin-bottom:10px;border-radius:13px;overflow:hidden;-webkit-touch-callout:none;user-select:none}
+.swc.dragging,.swc.open{background:#e5483d}
+.swc .pc{margin:0;position:relative;z-index:1;touch-action:pan-y;transition:transform .28s var(--ease-std)}
+.swc.dragging .pc{transition:none}
+.swc.open .pc{transform:translateX(-92px)}
+.swdel{position:absolute;right:0;top:0;bottom:0;width:92px;border:0;background:none;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:800}
+.swc .ckm,.pgrid .ckm{position:absolute;z-index:2;display:grid;place-items:center;border-radius:999px;border:2px solid #fff;background:rgba(20,20,22,.25);color:transparent;transform:scale(.6);opacity:0;transition:transform .18s var(--ease-out),opacity .18s,background .15s}
+.swc .ckm{top:12px;right:12px;width:26px;height:26px}
+.selmode .swc .ckm{opacity:1;transform:scale(1);border-color:var(--line);background:var(--card)}
+.selmode .swc .pc svg[style*="var(--mute)"]{visibility:hidden}
+.swc.ck .ckm{background:var(--acc)!important;border-color:var(--acc)!important;color:#fff}
+.swc.ck .pc{box-shadow:inset 0 0 0 2px var(--acc)}
+/* 사진 선택 */
+.pgrid .ckm{top:4px;right:4px;width:22px;height:22px}
+.pgrid.selecting .ckm{opacity:1;transform:scale(1)}
+.pgrid button.ck .ckm{background:var(--acc);border-color:#fff;color:#fff}
+.pgrid button.ck{border-color:var(--acc);transform:scale(.93);transition:transform .15s var(--ease-out)}
+.pgrid.selecting button.pend{opacity:.45}
+.pgrid button{-webkit-touch-callout:none;user-select:none}
+.save.danger{background:#e5483d;box-shadow:none}.save.danger:disabled{background:var(--soft);color:var(--mute)}
+.trashb{color:var(--mute)}
+/* 선택 막대 */
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:10px 15px max(12px,env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);animation:up .24s var(--ease-out)}
+.selbar b{text-align:center;font-size:14px}
+.sbx{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:11px;background:var(--card);font-weight:700;font-size:14px;color:var(--ink)}
+.sbdel{min-height:44px;padding:0 16px;border:0;border-radius:11px;background:#e5483d;color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px}
+.sbdel:disabled{background:var(--soft);color:var(--mute)}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+/* 되돌리기 알림 */
+.snack{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;display:flex;align-items:center;gap:12px;max-width:520px;margin:0 auto;padding:6px 6px 6px 16px;border-radius:12px;background:#17181b;color:#fff;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.28);transform:translateY(16px);opacity:0;transition:transform .2s var(--ease-in),opacity .15s}
+.snack.in{transform:none;opacity:1;transition:transform .32s var(--ease-out),opacity .2s}
+.snack span{flex:1;line-height:1.4}
+.snack button{min-height:40px;padding:0 14px;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#ffb08a;font-weight:800;font-size:14px}
+@media (prefers-reduced-motion:reduce){.swc .pc,.snack,.snack.in,.selbar,.pgrid button.ck,.swc .ckm,.pgrid .ckm{transition:none;animation:none}}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -380,11 +422,11 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   <section class="view arch hide" id="v-arch">
     <div class="top">
       <button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>답사 보관함<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="tright"><button class="icon" id="searchbtn" type="button" aria-label="검색"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+      <div class="tright"><button class="tbtn" id="selbtn" type="button">선택</button><button class="icon" id="searchbtn" type="button" aria-label="검색"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
       <button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M9 13.5l2 2 4-4"/></svg><span class="qt">연결 중</span></button></div>
     </div>
     <div class="filters" id="filters"></div>
-    <div class="ascroll">
+    <div class="ascroll sellist">
       <div class="search hide" id="searchbox"><input id="q" type="search" placeholder="매장, 특징, 메모 검색"><button class="ghost" id="reload" type="button">새로고침</button></div>
       <div id="out"></div>
       <details class="conn">
@@ -414,7 +456,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div class="sheet" role="region" aria-labelledby="s-title">
       <div class="sbody">
         <div class="grab"></div>
-        <div class="shd"><h2 id="s-title">답사 기록 시트</h2><button class="xb" id="s-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <div class="shd"><h2 id="s-title">답사 기록 시트</h2><button class="xb trashb" id="s-delplace" type="button" aria-label="이 장소 삭제"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="xb" id="s-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <div><div class="fl" id="s-plabel">매장</div>
           <div class="prow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5b14" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><b id="s-pname"></b><a class="linkchg hide" id="s-map" target="_blank" rel="noopener">구글 맵<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div></div>
         <div class="wsonly"><div class="fl">브랜드 입점 적합도</div><div class="seg" id="s-grade" role="group" aria-label="브랜드 입점 적합도"></div></div>
@@ -423,9 +465,10 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
           <div class="memo"><textarea id="s-memo" rows="1" maxlength="5000" placeholder="입점 매대, 취급 브랜드, 점주 반응" aria-label="현장 메모"></textarea><button class="mic hide" id="s-mic" type="button" aria-label="음성 메모"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
           <div class="partial" id="s-partial"></div>
         </div>
-        <div><div class="fl" id="s-pcount">사진</div><div class="pgrid" id="s-photos"></div></div>
+        <div><div class="flrow"><div class="fl" id="s-pcount">사진</div><button class="tbtn" id="s-sel" type="button">선택</button></div><div class="pgrid" id="s-photos"></div></div>
       </div>
-      <div class="sfoot"><button class="retake" id="s-more" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>추가 촬영</button><button class="save" id="s-save" type="button">기록 저장하기</button></div>
+      <div class="sfoot hide" id="s-selfoot"><button class="retake" id="s-selcancel" type="button">취소</button><button class="save danger" id="s-seldel" type="button" disabled>사진을 고르세요</button></div>
+      <div class="sfoot" id="s-foot"><button class="retake" id="s-more" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>추가 촬영</button><button class="save" id="s-save" type="button">기록 저장하기</button></div>
     </div>
   </section>
 
@@ -463,8 +506,8 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   </section>
 
   <section class="view arch hide" id="v-larch">
-    <div class="top"><button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>렌즈 보관함<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button><div class="tright"><button class="icon" id="lsearchbtn" type="button" aria-label="검색"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="icon" id="lreload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button><button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg><span class="qt">연결 중</span></button></div></div>
-    <div class="ascroll"><div class="search hide" id="lsearchbox"><input id="lq" type="search" placeholder="장소, 메모 검색"></div><div id="lout"></div></div>
+    <div class="top"><button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>렌즈 보관함<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button><div class="tright"><button class="tbtn" id="lselbtn" type="button">선택</button><button class="icon" id="lsearchbtn" type="button" aria-label="검색"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="icon" id="lreload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button><button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg><span class="qt">연결 중</span></button></div></div>
+    <div class="ascroll sellist"><div class="search hide" id="lsearchbox"><input id="lq" type="search" placeholder="장소, 메모 검색"></div><div id="lout"></div></div>
   </section>
 
   <nav class="tabs" id="tabs" role="tablist">
@@ -515,6 +558,8 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <button class="fvnav r" id="fv-next" type="button" aria-label="다음 사진"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
   <div class="fvbot"><p class="fvnote hide" id="fv-note"></p><div class="fvact"><a class="fvlink hide" id="fv-link" target="_blank" rel="noopener">드라이브 원본</a><button class="fvdel" id="fv-del" type="button">삭제</button></div></div>
 </div>
+<div class="selbar hide" id="selbar" role="toolbar" aria-label="선택한 장소"><button class="sbx" id="sel-cancel" type="button">취소</button><b id="sel-count" aria-live="polite">장소를 고르세요</b><button class="sbdel" id="sel-del" type="button" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>삭제</button></div>
+<div class="snack hide" id="snack" role="status" aria-live="polite"><span id="snack-t"></span><button id="snack-u" type="button">되돌리기</button></div>
 <div class="ov hide" id="ov-relay" role="dialog" aria-modal="true" aria-labelledby="r-title">
   <div class="sh">
     <div class="grab"></div>
