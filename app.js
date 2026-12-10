@@ -641,6 +641,7 @@ async function startCam(){
 /* 사진 전용 촬영(ImageCapture): 영상 프레임이 아니라 카메라 최대 해상도 사진 */
 async function setupStill(){ ic=null; icOpt=undefined; if(!window.ImageCapture||!track) return;
   try{ ic=new ImageCapture(track);
+    if(IOS_DEV) return;
     const pc=await Promise.race([ic.getPhotoCapabilities(),new Promise((_,j)=>setTimeout(()=>j(0),2500))]);
     if(pc&&pc.imageWidth&&pc.imageWidth.max&&pc.imageHeight&&pc.imageHeight.max) icOpt={imageWidth:pc.imageWidth.max,imageHeight:pc.imageHeight.max};
   }catch(e){} }
@@ -651,18 +652,34 @@ function setupZoom(){ zoomSteps=[];
   if(zoomSteps.length<2) zoomSteps=[]; }
 function drawZoom(){ const html=zoomSteps.map(z=>`<button type="button" class="${Math.abs(z-zoomNow)<.01?"on":""}" data-zoom="${z}" aria-label="${z}배 줌">${z}×</button>`).join("");
   for(const v of["ws","lens"]){ const el=$(v==="lens"?"lzoom":"zoom"); el.innerHTML=html; el.classList.toggle("hide",!(live&&camView()===v&&zoomSteps.length)); } }
-document.addEventListener("click",async e=>{ const b=e.target.closest("[data-zoom]"); if(!b||!track) return; const z=+b.dataset.zoom;
+document.addEventListener("click",async e=>{ const b=e.target.closest("[data-zoom]"); if(!b||!track) return; const z=+b.dataset.zoom; await shotChain;
   try{ await track.applyConstraints({advanced:[{zoom:z}]}); zoomNow=z; drawZoom(); }catch(err){} });
 document.addEventListener("visibilitychange",()=>{ syncCam(); if(!document.hidden) pump(); });
 { const _show=show; show=function(t){ _show(t); syncCam(); }; }
-async function grab(){
-  const v=vidOf(camView()),w=v.videoWidth,h=v.videoHeight; if(!w||!h) return null;
+/* 셔터를 빨리 연달아 눌러도 한 장씩 차례로 찍어요 (동시에 찍으면 아이폰에서 실패) */
+let shotChain=Promise.resolve(), stillFails=0, stillErrShown=false;
+function grab(){ const p=shotChain.then(grabOne,grabOne); shotChain=p.catch(()=>null); return p; }
+const withTimeout=(pr,ms)=>Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(Object.assign(new Error("시간 초과"),{name:"Timeout"})),ms))]);
+async function grabOne(){
+  const v=vidOf(camView()); if(!v) return null; const w=v.videoWidth,h=v.videoHeight; if(!w||!h) return null;
   const fl=$(camView()==="lens"?"lflash":"flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
   if(navigator.vibrate) navigator.vibrate(15);
-  if(ic){ try{ const b=await Promise.race([ic.takePhoto(icOpt),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),7000))]);
-      if(v.paused) v.play().catch(()=>{});
-      if(b&&b.size>30000) return new File([b],"shot.jpg",{type:b.type||"image/jpeg"}); }catch(e){ ic=null; if(v.paused) v.play().catch(()=>{}); } }
-  if(IOS_DEV){ NATIVE_CAM=true; stopCam(); toast("이 아이폰은 앱 안에서 원본 화질로 찍을 수 없어요. 다시 누르면 기본 카메라로 찍어요."); return null; }
+  let err=null;
+  if(ic){
+    /* 아이폰은 해상도를 지정하면 실패하는 경우가 있어 기본값(카메라 최대)으로만 찍어요 */
+    const tries=IOS_DEV?[undefined]:(icOpt?[icOpt,undefined]:[undefined]);
+    for(const opt of tries){
+      try{ const b=await withTimeout(opt?ic.takePhoto(opt):ic.takePhoto(),12000);
+        if(v.paused) v.play().catch(()=>{});
+        if(b&&b.size>30000){ stillFails=0; return new File([b],"shot.jpg",{type:b.type||"image/jpeg"}); }
+        err={name:"SmallPhoto",message:`${b?b.size:0} bytes`};
+      }catch(e){ err=e; if(v.paused) v.play().catch(()=>{}); }
+    }
+    stillFails++;
+    const code=err?(err.name||"Error")+(err.message?": "+String(err.message).slice(0,60):""):"";
+    if(stillFails>=2&&IOS_DEV){ NATIVE_CAM=true; stopCam(); toast(`앱 안 원본 촬영이 계속 실패해서 기본 카메라로 바꿨어요. 다시 눌러 주세요. (${code})`,true); return null; }
+    if(!stillErrShown){ stillErrShown=true; toast(`원본 촬영 실패, 이번 사진은 화면 캡처로 저장했어요. (${code})`,true); }
+  }
   const c=document.createElement("canvas"); c.width=w; c.height=h; c.getContext("2d").drawImage(v,0,0,w,h);
   const blob=await new Promise(r=>c.toBlob(b=>r(b),"image/jpeg",.95));
   return blob?new File([blob],"shot.jpg",{type:"image/jpeg"}):null;
