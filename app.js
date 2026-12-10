@@ -616,8 +616,9 @@ $("logout").onclick=()=>{ signOut(); syncAuth(); };
 
 /* ---------- 깃허브 전용: 앱 안 카메라 ---------- */
 let stream=null,track=null,live=false,camTried=false,zoomSteps=[],zoomNow=1,pos=null,watching=false,ic=null,icOpt=undefined;
-/* 아이폰은 기본 카메라 앱으로 찍어야 원본 화질이 나와서 앱 안 카메라를 쓰지 않아요 */
-const NATIVE_CAM=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+/* 아이폰: iOS 18.4 이상은 앱 안 카메라로 원본 해상도 사진(takePhoto), 그보다 낮으면 기본 카메라 앱 */
+const IOS_DEV=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+let NATIVE_CAM=IOS_DEV&&!window.ImageCapture;
 function watchPos(){ if(watching||!navigator.geolocation) return; watching=true;
   navigator.geolocation.watchPosition(p=>{ pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),t:Date.now()}; },()=>{},{enableHighAccuracy:false,maximumAge:60000,timeout:20000}); }
 function posNow(){ return pos&&Date.now()-pos.t<180000?{lat:pos.lat,lng:pos.lng}:null; }
@@ -661,6 +662,7 @@ async function grab(){
   if(ic){ try{ const b=await Promise.race([ic.takePhoto(icOpt),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),7000))]);
       if(v.paused) v.play().catch(()=>{});
       if(b&&b.size>30000) return new File([b],"shot.jpg",{type:b.type||"image/jpeg"}); }catch(e){ ic=null; if(v.paused) v.play().catch(()=>{}); } }
+  if(IOS_DEV){ NATIVE_CAM=true; stopCam(); toast("이 아이폰은 앱 안에서 원본 화질로 찍을 수 없어요. 다시 누르면 기본 카메라로 찍어요."); return null; }
   const c=document.createElement("canvas"); c.width=w; c.height=h; c.getContext("2d").drawImage(v,0,0,w,h);
   const blob=await new Promise(r=>c.toBlob(b=>r(b),"image/jpeg",.95));
   return blob?new File([blob],"shot.jpg",{type:"image/jpeg"}):null;
