@@ -704,7 +704,7 @@ function paintCam(){
 }
 async function startCam(){
   const v=camView(); if(NATIVE_CAM||!v||document.hidden||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)) return;
-  if(stream){ const el=vidOf(v); if(el.srcObject!==stream){ el.srcObject=stream; el.play().catch(()=>{}); } paintCam(); fsResume(); return; }
+  if(stream){ const el=fsOn?$("fsvideo"):vidOf(v); if(el.srcObject!==stream){ el.srcObject=stream; el.play().catch(()=>{}); } paintCam(); fsResume(); fsLayout(); return; }
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1440}},audio:false});
     if(!camView()||document.hidden){ stopCam(); return; }
@@ -766,11 +766,24 @@ $("lvf").onclick=$("lshutter").onclick=async()=>{ if(!cur){ openPicker(); return
 /* ---------- 깃허브 전용: 전체 화면 촬영 ---------- */
 var fsOn=false, fsBack=false;
 const fsLens=()=>camView()==="lens";
-function openFs(){ if(!live||!camView()) return; fsOn=true; ls.set("fl.fs",1); $("fs").classList.remove("hide");
+/* 미리보기 크기를 화면에 맞춰 직접 계산 (카메라 실제 비율 그대로, 키보드·회전에도 다시 계산) */
+function fsLayout(){ if(!fsOn) return; const mid=$("fs-mid"), v=$("fsvideo"), box=$("fs-view");
+  const W=mid.clientWidth, H=mid.clientHeight; if(!W||!H) return;
+  const ar=(v.videoWidth&&v.videoHeight)?v.videoWidth/v.videoHeight:3/4;
+  let w=W, h=W/ar; if(h>H){ h=H; w=H*ar; }
+  box.style.width=Math.floor(w)+"px"; box.style.height=Math.floor(h)+"px"; }
+function openFs(){ if(!live||!camView()) return;
+  if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();   /* 키보드가 열려 있으면 닫기 */
+  fsOn=true; ls.set("fl.fs",1); $("fs").classList.remove("hide");
+  const nv=vidOf(camView()); if(nv) nv.srcObject=null;   /* 같은 카메라를 두 화면에 동시에 붙이지 않기 */
   const v=$("fsvideo"); v.srcObject=stream; v.play().catch(()=>{});
-  if(!(history.state&&history.state.fs)) history.pushState({fs:1},""); drawFs(); drawZoom(); }
-function closeFs(remember){ if(!fsOn) return; fsOn=false; if(remember) ls.set("fl.fs",0); $("fs").classList.add("hide"); $("fsvideo").srcObject=null; drawZoom();
-  if(history.state&&history.state.fs) history.back(); }
+  if(!(history.state&&history.state.fs)) history.pushState({fs:1},""); drawFs(); drawZoom(); fsLayout(); requestAnimationFrame(fsLayout); setTimeout(fsLayout,300); }
+function closeFs(remember){ if(!fsOn) return; fsOn=false; if(remember) ls.set("fl.fs",0); $("fs").classList.add("hide"); $("fsvideo").srcObject=null;
+  const nv=camView()&&stream?vidOf(camView()):null; if(nv){ nv.srcObject=stream; nv.play().catch(()=>{}); }
+  drawZoom(); if(history.state&&history.state.fs) history.back(); }
+["loadedmetadata","resize","playing"].forEach(ev=>$("fsvideo").addEventListener(ev,fsLayout));
+window.addEventListener("resize",fsLayout); window.addEventListener("orientationchange",()=>setTimeout(fsLayout,250));
+if(window.visualViewport) visualViewport.addEventListener("resize",fsLayout);
 function fsResume(){ if(!fsOn&&ls.get("fl.fs",0)&&live&&camView()&&$("ov-place").classList.contains("hide")) openFs(); }
 window.addEventListener("popstate",()=>{ if(fsOn) closeFs(true); });
 function drawFs(){
