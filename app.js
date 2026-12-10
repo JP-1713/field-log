@@ -734,11 +734,20 @@ if(SR){ $("n-mic").classList.remove("hide"); $("s-mic").classList.remove("hide")
 /* ---------- 깃허브 전용: 시작 ---------- */
 {
   const back=readRedirect();
-  if(back.startsWith("error:")&&!["error:interaction_required","error:login_required","error:consent_required"].includes(back)) setTimeout(()=>toast("로그인하지 못했어요. 다시 시도해 주세요.",true),300);
+  if(back.startsWith("error:")&&!["error:interaction_required","error:login_required","error:consent_required"].includes(back)) setTimeout(()=>toast(`로그인하지 못했어요. 다시 시도해 주세요. (${back.slice(6)})`,true),300);
+  /* 설치형 앱에서 로그인했는데 로그인 화면이 브라우저 창으로 열린 경우: 앱으로 돌아가라고 안내 */
+  if(back==="ok:elsewhere"){ const o=document.createElement("div"); o.className="backapp";
+    o.innerHTML=`<div><b>로그인 완료</b><p>이 창을 닫고 홈 화면의 현장 기록 앱으로 돌아가 주세요.</p><button type="button">여기서 계속 쓰기</button></div>`;
+    o.querySelector("button").onclick=()=>o.remove(); document.body.appendChild(o); }
+  /* 다른 창에서 로그인이 끝나면 이 창도 바로 로그인 상태로 */
+  const pickUp=()=>{ if(signedIn()||!reloadToken()) return; syncAuth(); fetchEmail().then(drawAuth); load(); loadLens(); pump(); toast("로그인됨"); };
+  window.addEventListener("storage",e=>{ if(e.key==="fl.tok") pickUp(); });
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) pickUp(); });
+  window.addEventListener("focus",pickUp);
   let tried=""; try{ tried=sessionStorage.getItem("fl.silentTried")||""; }catch(e){}
   if(!signedIn()&&CFG.clientId&&G.email&&navigator.onLine&&!back&&!tried) signIn(true);
   syncAuth(); syncCam();
-  if(mcp){ if(back==="ok"||!G.email) fetchEmail().then(drawAuth); load(); loadLens(); pump(); }
+  if(mcp){ if(back.startsWith("ok")||!G.email) fetchEmail().then(drawAuth); load(); loadLens(); pump(); }
   if("serviceWorker" in navigator&&location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 }

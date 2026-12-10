@@ -4,11 +4,16 @@ const SCOPES="openid email https://www.googleapis.com/auth/spreadsheets https://
 const G={token:"",exp:0,email:""};
 (function(){ try{ const t=JSON.parse(localStorage.getItem("fl.tok")||"null"); if(t&&t.exp>Date.now()){ G.token=t.token; G.exp=t.exp; } G.email=localStorage.getItem("fl.email")||""; }catch(e){} })();
 function signedIn(){ return !!G.token&&Date.now()<G.exp; }
+/* 홈 화면 앱(설치형)으로 열렸는지 */
+function isStandalone(){ try{ return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true; }catch(e){ return false; } }
+/* 다른 창(로그인 창)에서 저장된 로그인 정보를 다시 읽기 */
+function reloadToken(){ try{ const t=JSON.parse(localStorage.getItem("fl.tok")||"null"); if(t&&t.exp>Date.now()){ G.token=t.token; G.exp=t.exp; } G.email=localStorage.getItem("fl.email")||G.email; }catch(e){} return signedIn(); }
 function redirectUri(){ return location.origin+location.pathname; }
 function signIn(silent){
   if(!CFG.clientId) return;
   const state=Math.random().toString(36).slice(2)+Date.now().toString(36);
-  try{ sessionStorage.setItem("fl.state",state); if(silent) sessionStorage.setItem("fl.silentTried","1"); }catch(e){}
+  /* 설치형 앱은 로그인 화면이 별도 창으로 열려서 창마다 따로인 sessionStorage 대신 localStorage에 둬요 */
+  try{ localStorage.setItem("fl.state",JSON.stringify({s:state,t:Date.now(),app:isStandalone()})); if(silent) sessionStorage.setItem("fl.silentTried","1"); }catch(e){}
   const p=new URLSearchParams({client_id:CFG.clientId,redirect_uri:redirectUri(),response_type:"token",scope:SCOPES,include_granted_scopes:"true",state});
   p.set("prompt",silent?"none":"select_account");
   if(G.email) p.set("login_hint",G.email);
@@ -21,13 +26,14 @@ function readRedirect(){
   if(!location.hash||location.hash.length<2) return "";
   const h=new URLSearchParams(location.hash.slice(1));
   if(!h.has("access_token")&&!h.has("error")) return "";
-  let want=""; try{ want=sessionStorage.getItem("fl.state")||""; sessionStorage.removeItem("fl.state"); }catch(e){}
+  let want=null; try{ want=JSON.parse(localStorage.getItem("fl.state")||"null"); }catch(e){}
   history.replaceState(null,"",location.pathname+location.search);
-  if(h.get("state")!==want) return "error:state";
+  if(!want||h.get("state")!==want.s||Date.now()-want.t>20*60000) return "error:state";
+  try{ localStorage.removeItem("fl.state"); }catch(e){}
   if(h.has("error")) return "error:"+h.get("error");
   G.token=h.get("access_token"); G.exp=Date.now()+(Math.max(60,+h.get("expires_in")||3600)-90)*1000;
   try{ localStorage.setItem("fl.tok",JSON.stringify({token:G.token,exp:G.exp})); sessionStorage.removeItem("fl.silentTried"); }catch(e){}
-  return "ok";
+  return want.app&&!isStandalone()?"ok:elsewhere":"ok";
 }
 async function api(url,opts={}){
   if(!signedIn()) throw {code:"auth"};
