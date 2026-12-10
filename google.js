@@ -1,0 +1,81 @@
+/* 구글 로그인(OAuth 리디렉트)과 시트·드라이브 저장 */
+const CFG=Object.assign({clientId:"",sheetId:"",folderId:"",lensSheetId:"",lensFolderId:"",domain:""},window.FIELDLOG_CONFIG||{});
+const SCOPES="openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive";
+const G={token:"",exp:0,email:""};
+(function(){ try{ const t=JSON.parse(localStorage.getItem("fl.tok")||"null"); if(t&&t.exp>Date.now()){ G.token=t.token; G.exp=t.exp; } G.email=localStorage.getItem("fl.email")||""; }catch(e){} })();
+function signedIn(){ return !!G.token&&Date.now()<G.exp; }
+function redirectUri(){ return location.origin+location.pathname; }
+function signIn(silent){
+  if(!CFG.clientId) return;
+  const state=Math.random().toString(36).slice(2)+Date.now().toString(36);
+  try{ sessionStorage.setItem("fl.state",state); if(silent) sessionStorage.setItem("fl.silentTried","1"); }catch(e){}
+  const p=new URLSearchParams({client_id:CFG.clientId,redirect_uri:redirectUri(),response_type:"token",scope:SCOPES,include_granted_scopes:"true",state});
+  p.set("prompt",silent?"none":"select_account");
+  if(G.email) p.set("login_hint",G.email);
+  if(CFG.domain) p.set("hd",CFG.domain);
+  location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+p.toString());
+}
+function signOut(){ G.token=""; G.exp=0; G.email=""; try{ localStorage.removeItem("fl.tok"); localStorage.removeItem("fl.email"); }catch(e){} }
+/* "ok" | "error:<code>" | "" */
+function readRedirect(){
+  if(!location.hash||location.hash.length<2) return "";
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!h.has("access_token")&&!h.has("error")) return "";
+  let want=""; try{ want=sessionStorage.getItem("fl.state")||""; sessionStorage.removeItem("fl.state"); }catch(e){}
+  history.replaceState(null,"",location.pathname+location.search);
+  if(h.get("state")!==want) return "error:state";
+  if(h.has("error")) return "error:"+h.get("error");
+  G.token=h.get("access_token"); G.exp=Date.now()+(Math.max(60,+h.get("expires_in")||3600)-90)*1000;
+  try{ localStorage.setItem("fl.tok",JSON.stringify({token:G.token,exp:G.exp})); sessionStorage.removeItem("fl.silentTried"); }catch(e){}
+  return "ok";
+}
+async function api(url,opts={}){
+  if(!signedIn()) throw {code:"auth"};
+  let r;
+  try{ r=await fetch(url,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+G.token})})); }
+  catch(e){ throw {code:"network",retryable:true}; }
+  if(r.status===401){ G.token=""; G.exp=0; try{localStorage.removeItem("fl.tok")}catch(e){} throw {code:"auth"}; }
+  if(!r.ok){ let m=""; try{ m=((await r.json()).error||{}).message||""; }catch(e){}
+    throw {code:r.status===403?"forbidden":r.status===404?"notfound":(r.status===429||r.status>=500)?"server":"http",status:r.status,message:m,retryable:r.status===429||r.status>=500}; }
+  return r;
+}
+async function fetchEmail(){ try{ const j=await (await api("https://openidconnect.googleapis.com/v1/userinfo")).json(); if(j.email){ G.email=j.email; localStorage.setItem("fl.email",j.email); } }catch(e){} }
+const SHEETS="https://sheets.googleapis.com/v4/spreadsheets/";
+const vurl=(id,range)=>SHEETS+encodeURIComponent(id)+"/values/"+encodeURIComponent(range);
+async function sheetGet(id,range){ return (await (await api(vurl(id,range))).json()).values||[]; }
+async function sheetAppend(id,range,values){ await api(vurl(id,range)+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({values})}); }
+async function sheetUpdate(id,range,values){ await api(vurl(id,range)+"?valueInputOption=USER_ENTERED",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({values})}); }
+async function driveUpload(folder,name,blob){
+  const meta={name,mimeType:"image/jpeg",parents:[folder]};
+  const b="fl"+Math.random().toString(36).slice(2);
+  const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,JSON.stringify(meta),`\r\n--${b}\r\nContent-Type: image/jpeg\r\n\r\n`,blob,`\r\n--${b}--`]);
+  return await (await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body})).json();
+}
+async function driveGet(id){ return await (await api("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&supportsAllDrives=true")).blob(); }
+const blobToB64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(",")[1]);fr.readAsDataURL(blob);});
+
+/* 앱 코드가 부르는 저장 인터페이스(callTool)를 구글 API로 연결 */
+const GOOGLE_BRIDGE={
+  async listTools(){ return {fileArgs:true,servers:[]}; },
+  async callTool(server,tool,input){
+    try{
+      if(server==="Google Sheets"&&tool==="get_values") return {payload:{values:await sheetGet(input.spreadsheetId,input.range)}};
+      if(server==="Google Sheets"&&tool==="append_values"){ await sheetAppend(input.spreadsheetId,input.range,input.values); return {payload:{}}; }
+      if(server==="Google Sheets"&&tool==="update_values"){ await sheetUpdate(input.spreadsheetId,input.range,input.values); return {payload:{}}; }
+      if(server==="Google Drive"&&tool==="create_file"){ const c=input.base64Content; const blob=c&&c.$file?c.$file.data:new Blob([Uint8Array.from(atob(c),x=>x.charCodeAt(0))],{type:"image/jpeg"});
+        const f=await driveUpload(input.parentId,input.title,blob); return {payload:{id:f.id,viewUrl:f.webViewLink}}; }
+      if(server==="Google Drive"&&tool==="download_file_content"){ const b=await driveGet(input.fileId); return {content:[{type:"image",mimeType:b.type||"image/jpeg",data:await blobToB64(b)}]}; }
+      throw {code:"http",message:"지원하지 않는 요청: "+tool};
+    }catch(e){ if(e&&e.code==="auth"&&window.onAuthLost) window.onAuthLost(); throw e; }
+  }
+};
+function whyGoogle(e){
+  switch(e&&e.code){
+    case "auth":case "not_granted":return "로그인이 필요해요.";
+    case "forbidden":return "시트나 사진 폴더 권한이 없어요. 폴더 편집 권한을 요청해 주세요.";
+    case "notfound":return "시트나 사진 폴더를 찾을 수 없어요. 권한이 없거나 ID가 달라요.";
+    case "network":return "인터넷 연결이 없어요. 연결되면 자동으로 올려요.";
+    case "server":return "구글이 잠시 응답하지 않아요. 자동으로 다시 시도할게요.";
+    default:return "오류: "+String((e&&e.message)||e).slice(0,160);
+  }
+}
