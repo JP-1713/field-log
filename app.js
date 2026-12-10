@@ -28,7 +28,7 @@ let rows=[],storeTab={},thumbs={},full={};
 let cur=ls.get("fl.cur",null),localPlaces=ls.get("fl.places",[]),customFeat=ls.get("fl.feat",[]);
 let zone=ls.get("fl.zone",ZONES[1]),filter="all"; if(!ZONES.includes(zone)) zone=ZONES[1];
 let drafts=[],sel=null,queue=[],idbOk=true,pumping=false,retryTimer=null,progress="";
-let sv=null,lastShot=null;
+let sv=null,lastShot=null,editing=false;
 
 let tt=0;function toast(m,err){const t=$("toast");t.textContent=m;t.classList.toggle("err",!!err);t.classList.remove("hide");clearTimeout(tt);tt=setTimeout(()=>t.classList.add("hide"),err?7000:2600);}
 function why(e){ return whyGoogle(e); }
@@ -51,6 +51,7 @@ function show(t){
   if(t==="lens") drawLens();
   if(t==="larch"){ renderLens(); if(mcp&&Date.now()-lensLoadedAt>60000) loadLens(); }
   if(t==="home") drawHome();
+  micGuard();
 }
 $("tab-cam").onclick=()=>show(mode==="lens"?"lens":"cam"); $("tab-arch").onclick=()=>show(mode==="lens"?"larch":"arch");
 document.addEventListener("click",e=>{ if(e.target.closest("[data-home]")){ stopMic(); show("home"); } });
@@ -101,18 +102,24 @@ function drawCam(){
   $("vf").style.backgroundImage=bg?`url("${bg}")`:"";
   const al=ds.length?(okThumb(ds[ds.length-1].thumb)||ds[ds.length-1].url):keep?keep:(lastUp?(okThumb(lastUp.thumb)||thumbs[lastUp.id]):"");
   $("album").innerHTML=al?`<img src="${al}" alt="">`:ALBUM;
-  $("tray").classList.toggle("hide",!zd.length);
-  $("strip").innerHTML=zd.map((d,i)=>`<div class="tw"><button class="tp${d.id===sel?" on":""}" type="button" aria-pressed="${d.id===sel}" data-d="${esc(d.id)}" aria-label="${esc(d.zone)} 사진 ${i+1}"><img src="${okThumb(d.thumb)||d.url}" alt="">${d.note?"<u></u>":""}<i>${i+1}</i></button><button class="tdel" type="button" data-x="${esc(d.id)}" aria-label="${esc(d.zone)} 사진 ${i+1} 지우기"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join("");
+  if(!s) editing=false;
+  $("tray").classList.toggle("hide",!editing); micGuard();
+  $("strip").classList.toggle("hide",!zd.length); $("vfw").classList.toggle("has-strip",!!zd.length);
+  $("strip").innerHTML=zd.map((d,i)=>`<div class="tw"><button class="tp${d.id===sel&&editing?" on":""}" type="button" aria-pressed="${d.id===sel&&editing}" data-d="${esc(d.id)}" aria-label="${esc(d.zone)} 사진 ${i+1}"><img src="${okThumb(d.thumb)||d.url}" alt="">${d.note?"<u></u>":""}<i>${i+1}</i></button><button class="tdel" type="button" data-x="${esc(d.id)}" aria-label="${esc(d.zone)} 사진 ${i+1} 지우기"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join("");
   if(s){ $("n-zone").innerHTML=ZONES.map(z=>`<option${z===s.zone?" selected":""}>${esc(z)}</option>`).join(""); if(document.activeElement!==$("n-text")) $("n-text").value=s.note||""; }
   $("upload").disabled=!ds.length; $("uptext").textContent=ds.length?`올리기 ${ds.length}`:"올리기";
-  const onStrip=$("strip").querySelector(".on"); if(onStrip) onStrip.scrollIntoView({block:"nearest",inline:"nearest"});
+  const st=$("strip"),onS=st.querySelector(".on")||st.lastElementChild; if(onS) st.scrollLeft=onS.offsetLeft-st.clientWidth/2+onS.offsetWidth/2;
 }
-$("zones").onclick=e=>{ const b=e.target.closest("[data-z]"); if(!b) return; zone=b.dataset.z; ls.set("fl.zone",zone); drawCam(); };
+$("zones").onclick=e=>{ const b=e.target.closest("[data-z]"); if(!b) return; zone=b.dataset.z; editing=false; ls.set("fl.zone",zone); drawCam(); };
 $("placecard").onclick=()=>openPicker();
 $("strip").onclick=async e=>{
   const x=e.target.closest("[data-x]");
   if(x){ const i=drafts.findIndex(d=>d.id===x.dataset.x); if(i>=0){ URL.revokeObjectURL(drafts[i].url); await unsaveDraft(drafts[i].id); if(sel===drafts[i].id) sel=null; drafts.splice(i,1); } drawCam(); return; }
-  const b=e.target.closest("[data-d]"); if(!b) return; sel=b.dataset.d; drawCam(); };
+  const b=e.target.closest("[data-d]"); if(!b) return;
+  if(editing&&sel===b.dataset.d){ editing=false; } else { sel=b.dataset.d; editing=true; }
+  drawCam(); if(editing) setTimeout(()=>$("n-text").focus(),50); };
+$("n-done").onclick=()=>{ editing=false; drawCam(); };
+["vf","shutter","album"].forEach(id=>$(id).addEventListener("click",()=>{ if(editing){ editing=false; drawCam(); } },true));
 $("n-zone").onchange=()=>{ const d=drafts.find(x=>x.id===sel); if(!d) return; d.zone=$("n-zone").value; saveDraft(d); sel=null; toast(`${d.zone}(으)로 옮겼어요`); drawCam(); };
 let nt=0; $("n-text").oninput=()=>{ const d=drafts.find(x=>x.id===sel); if(!d) return; d.note=$("n-text").value; clearTimeout(nt); nt=setTimeout(()=>{saveDraft(d); const u=$("strip").querySelector(".on"); if(u&&!!d.note!==!!u.querySelector("u")) drawCam();},400); };
 
@@ -419,8 +426,12 @@ $("s-feat").onclick=e=>{
 };
 function autosize(){ const t=$("s-memo"); t.style.height="auto"; t.style.height=Math.min(200,t.scrollHeight)+"px"; }
 $("s-memo").addEventListener("input",()=>{ if(sv){ sv.memo=$("s-memo").value; dirty(); } autosize(); });
-$("s-close").onclick=()=>{ stopMic(); sv=null; blobUrls.forEach(u=>URL.revokeObjectURL(u)); blobUrls=[]; show("arch"); };
-$("s-more").onclick=$("addphoto").onclick=()=>{ const s=stores().find(x=>x.name===sv.name); setCur({name:s.name,address:s.address,map:s.map}); stopMic(); sv=null; show("cam"); };
+/* 저장 안 한 기록이 있으면 나가기 전에 저장 (음성 메모를 말하고 바로 나가도 남도록) */
+async function leaveStore(){ if(!sv) return false; await stopMic();
+  if(sv&&sv.dirty&&!sv.warned){ await $("s-save").onclick(); if(sv&&sv.dirty){ sv.warned=true; toast("기록을 저장하지 못했어요. 한 번 더 누르면 저장하지 않고 나가요.",true); return false; } }
+  return !!sv; }
+$("s-close").onclick=async()=>{ if(!await leaveStore()) return; sv=null; blobUrls.forEach(u=>URL.revokeObjectURL(u)); blobUrls=[]; show("arch"); };
+$("s-more").onclick=$("addphoto").onclick=async()=>{ if(!await leaveStore()) return; const s=stores().find(x=>x.name===sv.name); setCur({name:s.name,address:s.address,map:s.map}); sv=null; show("cam"); };
 $("s-save").onclick=async()=>{
   if(!sv) return; if(!mcp){ toast(why({code:"not_granted"}),true); return; }
   await stopMic();
@@ -438,16 +449,34 @@ $("s-save").onclick=async()=>{
   finally{ $("s-save").textContent="기록 저장하기"; if(sv) $("s-save").disabled=!sv.dirty; }
 };
 
+/* 음성 메모가 들어갈 곳: 사진 메모 또는 매장 현장 메모 */
+const joinSp=(a,b)=>{ a=a||""; b=(b||"").trim(); return !b?a:!a?b:/\s$/.test(a)?a+b:a+" "+b; };
+function noteTarget(){ const id=sel, d=()=>drafts.find(x=>x.id===id);
+  return { btn:"n-mic", get:()=>(d()||{}).note||"",
+    alive:()=>!!d()&&editing&&sel===id&&!$("v-cam").classList.contains("hide"),
+    show:v=>{ if(sel===id&&editing) $("n-text").value=v; },
+    set:v=>{ const x=d(); if(!x) return; x.note=v.slice(0,500); saveDraft(x); if(sel===id&&editing) $("n-text").value=x.note;
+      const u=$("strip").querySelector(".on"); if(u&&!!x.note!==!!u.querySelector("u")) drawCam(); } }; }
+function storeTarget(){ const s0=sv;
+  return { btn:"s-mic", get:()=>sv===s0?sv.memo:"",
+    alive:()=>!!s0&&sv===s0&&!$("v-store").classList.contains("hide"),
+    show:v=>{ if(sv===s0){ $("s-memo").value=v; autosize(); } },
+    set:v=>{ if(sv!==s0) return; sv.memo=v.slice(0,5000); $("s-memo").value=sv.memo; dirty(); autosize(); } }; }
+function micBtns(t){ for(const id of["n-mic","s-mic"]){ const on=!!t&&t.btn===id; $(id).classList.toggle("on",on); $(id).setAttribute("aria-label",on?"음성 메모 멈추기":"음성 메모"); } }
+function micGuard(){ const t=micNow(); if(t&&!t.alive()) stopMic(); }
+$("n-mic").onclick=()=>{ if(micNow()){ stopMic(); return; } if(sel&&editing) startMic(noteTarget()); };
+$("s-mic").onclick=()=>{ if(micNow()){ stopMic(); return; } if(sv) startMic(storeTarget()); };
+
 /* lens operations */
 function drawLens(){
   const ds=lensDrafts();
   const last=ds[ds.length-1];
   $("lvf").style.backgroundImage=last?`url("${last.url}")`:"";
   $("lalbum").innerHTML=last&&okThumb(last.thumb)?`<img src="${last.thumb}" alt="">`:ALBUM;
-  $("lstrip").classList.toggle("hide",!ds.length);
+  $("lstrip").classList.toggle("hide",!ds.length); $("lvfw").classList.toggle("has-strip",!!ds.length);
   $("lstrip").innerHTML=ds.map((d,i)=>`<div class="lt"><img src="${okThumb(d.thumb)||d.url}" alt="사진 ${i+1}"><button type="button" data-lx="${esc(d.id)}" aria-label="사진 ${i+1} 지우기"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join("");
   $("lupload").disabled=!ds.length; $("luptext").textContent=ds.length?`올리기 ${ds.length}`:"올리기";
-  const l=$("lstrip").lastElementChild; if(l) l.scrollIntoView({block:"nearest",inline:"end"});
+  const ls2=$("lstrip"); ls2.scrollLeft=ls2.scrollWidth;
 }
 async function addLens(files){
   if(!files||!files.length) return;
@@ -581,24 +610,47 @@ $("lvf").onclick=$("lshutter").onclick=async()=>{ watchPos(); if(!live){ $("lcam
 
 /* ---------- 깃허브 전용: 음성 메모 (말하면 글자로 입력) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null;
-function stopMic(){ if(rec){ try{rec.stop();}catch(e){} } }
-function dictate(input,btn){
-  if(!SR) return;
-  if(rec){ stopMic(); return; }
-  const r=new SR(); rec=r; r.lang="ko-KR"; r.interimResults=true; r.continuous=true;
-  const base=input.value; let finals="";
-  const join=(a,b)=>a&&b&&!/\s$/.test(a)?a+" "+b:a+b;
-  const push=()=>input.dispatchEvent(new Event("input",{bubbles:true}));
-  r.onresult=e=>{ let interim=""; for(let i=e.resultIndex;i<e.results.length;i++){ const t=e.results[i][0].transcript; if(e.results[i].isFinal) finals=join(finals,t.trim()); else interim+=t; }
-    input.value=join(base,join(finals,interim.trim())); push(); };
-  r.onerror=e=>{ if(e.error==="not-allowed"||e.error==="service-not-allowed") toast("마이크 권한을 허용해 주세요.",true); else if(e.error==="no-speech") toast("말소리가 들리지 않았어요.",true); };
-  r.onend=()=>{ rec=null; btn.classList.remove("on"); btn.setAttribute("aria-label","음성 메모"); input.value=join(base,finals); push(); };
-  try{ r.start(); btn.classList.add("on"); btn.setAttribute("aria-label","음성 메모 멈추기"); }catch(e){ rec=null; }
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const ANDROID=/Android/i.test(navigator.userAgent);
+var rec=null, micT=null, micWant=false, micQuiet=0, micRuns=0;
+function micNow(){ return micWant?micT:null; }
+/* 안드로이드는 결과가 앞 문장을 반복해서 붙여 보내는 일이 있어 겹치는 부분을 걸러요 */
+function addSeg(acc,x){ x=(x||"").trim(); if(!x) return acc; if(!acc) return x;
+  const a=acc.replace(/\s/g,""), b=x.replace(/\s/g,"");
+  if(b.startsWith(a)) return x; if(a.endsWith(b)) return acc; return acc+" "+x; }
+function micOff(){ micWant=false; micBtns(null);
+  [$("video"),$("lvideo")].forEach(v=>{ if(v&&v.srcObject&&v.paused) v.play().catch(()=>{}); }); }
+function stopMic(){ if(!micWant&&!rec) return; micWant=false; micBtns(null); if(rec){ rec._commit&&rec._commit(); try{rec.stop();}catch(e){} } else micOff(); }
+function micFail(code,first){
+  const m={
+    "not-allowed": first?(IOS?"마이크 권한을 허용해 주세요. 설정 › Safari › 마이크에서 바꿀 수 있어요.":"마이크 권한을 허용해 주세요. 주소창 왼쪽 자물쇠 › 권한에서 바꿀 수 있어요."):"",
+    "service-not-allowed": IOS?"아이폰 설정 › 일반 › 키보드에서 받아쓰기를 켜면 음성 메모를 쓸 수 있어요.":"이 브라우저에서는 음성 인식을 쓸 수 없어요. 크롬이나 사파리로 열어 주세요.",
+    "audio-capture":"마이크를 찾지 못했어요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.",
+    "network":"인터넷이 약해서 음성 인식이 멈췄어요. 다시 눌러 주세요.",
+    "language-not-supported":"이 기기에서는 한국어 음성 인식을 쓸 수 없어요."}[code];
+  if(m) toast(m,true);
 }
+function listen(first){
+  const t=micT; if(!t||!micWant) return;
+  const base=t.get(); let said="", heard=false, err="", done=false;
+  const r=new SR(); rec=r;
+  r._commit=()=>{ if(done) return; done=true; if(said) t.set(joinSp(base,said)); else t.show(t.get()); };   /* 멈출 때 화면에 보이던 글자를 그대로 저장 */ r.lang="ko-KR"; r.interimResults=true; r.maxAlternatives=1;
+  r.continuous=!ANDROID;           /* 안드로이드는 한 문장씩 듣고 자동으로 다시 시작 */
+  r.onresult=e=>{ if(done) return; let fin="",tmp="";
+    for(let i=0;i<e.results.length;i++){ const x=e.results[i][0].transcript; if(e.results[i].isFinal) fin=addSeg(fin,x); else tmp=addSeg(tmp,x); }
+    said=addSeg(fin,tmp); if(said){ heard=true; micQuiet=0; } t.show(joinSp(base,said)); };
+  r.onerror=e=>{ err=e.error||""; if(err==="no-speech"||err==="aborted") return;
+    micWant=false; micFail(err,first); };
+  r.onend=()=>{ if(rec===r) rec=null;
+    r._commit();
+    if(!heard) micQuiet++;
+    if(micWant&&micT===t&&t.alive()&&micQuiet<3&&micRuns<60){ micRuns++; setTimeout(()=>{ if(micWant&&micT===t) listen(false); },120); return; }
+    if(micWant&&micQuiet>=3) toast("말소리가 들리지 않아 음성 메모를 멈췄어요.");
+    micOff(); };
+  try{ r.start(); }catch(e){ rec=null; micOff(); if(first) toast("음성 메모를 시작하지 못했어요. 다시 눌러 주세요.",true); }
+}
+function startMic(t){ if(!SR) return; micT=t; micWant=true; micQuiet=0; micRuns=0; micBtns(t); listen(true); }
 if(SR){ $("n-mic").classList.remove("hide"); $("s-mic").classList.remove("hide"); }
-$("n-mic").onclick=()=>{ if(!sel) return; dictate($("n-text"),$("n-mic")); };
-$("s-mic").onclick=()=>{ if(!sv) return; dictate($("s-memo"),$("s-mic")); };
 
 /* ---------- 깃허브 전용: 시작 ---------- */
 {

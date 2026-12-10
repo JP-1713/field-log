@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>현장 기록</title>
 <meta name="theme-color" content="#f4f3f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -250,19 +250,37 @@ nav.tabs button[aria-selected=true]{color:var(--accink);font-weight:700}
 .tdel{position:absolute;top:2px;right:2px;width:24px;height:24px;border:0;border-radius:50%;background:rgba(20,20,22,.75);color:#fff;display:grid;place-items:center;padding:0}
 .tp u{left:4px;right:auto}
 
-.vfwrap{position:relative;flex:1;min-height:180px;margin:0 15px;display:flex}
+*{touch-action:manipulation}
+button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.vfwrap{position:relative;flex:1;min-height:200px;margin:0 15px;display:flex}
 .vfwrap .vf{margin:0;flex:1}
+.ostrip{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;overflow-x:auto;padding:6px;border-radius:12px;background:rgba(20,20,22,.42);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);scrollbar-width:none;z-index:4}
+.ostrip::-webkit-scrollbar{display:none}
+.ostrip .tp,.ostrip .lt{width:52px;height:52px;border:2px solid rgba(255,255,255,.85);border-radius:8px}
+.ostrip .tp.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.ostrip .tp i{font-size:9px;line-height:13px}
+.ostrip .tdel,.ostrip .lt button{top:1px;right:1px;width:22px;height:22px}
+.vfwrap.has-strip .k3,.vfwrap.has-strip .k4{display:none}
+.vfwrap.has-strip .zoom{bottom:80px}
+.tray{padding:10px 15px 0}
+.tray .note{margin-top:0}
+.ndone{flex:none;height:38px;padding:0 12px;border:0;border-radius:9px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700}
+
+.mic2.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.mic.on,.mic2.on{animation:micp 1.3s ease-in-out infinite}
+@keyframes micp{0%,100%{box-shadow:0 0 0 0 rgba(255,91,20,.45)}50%{box-shadow:0 0 0 6px rgba(255,91,20,0)}}
+@media (prefers-reduced-motion:reduce){.mic.on,.mic2.on{animation:none}}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
 @keyframes fl{0%{opacity:.85}100%{opacity:0}}
-.zoom{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);z-index:3}
+.zoom{position:absolute;left:50%;bottom:14px;z-index:5;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);z-index:3}
 .zoom button{min-width:38px;height:30px;border:0;border-radius:999px;background:none;font-size:12px;font-weight:700;color:#3a3c40;padding:0 8px}
 .zoom button.on{background:var(--acc);color:#fff}
 .authbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 15px 0;padding:8px 8px 8px 14px;border-radius:10px;background:#17181b;color:#fff;font-size:13px;flex:none}
 .authbar button{min-height:32px;padding:0 12px;border-radius:8px;border:0;background:var(--acc);color:#fff;font-weight:700;font-size:13px}
 .authbar.warn{background:#8f1d1d}
-.mic2.on{background:var(--acc);border-color:var(--acc);color:#fff}
 
 </style>
 </head>
@@ -280,22 +298,23 @@ nav.tabs button[aria-selected=true]{color:var(--accink);font-weight:700}
       <span class="tx"><b id="curname">장소를 정해 주세요</b><em id="cursub" class="hide"></em></span>
       <span class="chg">바꾸기<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
     </button>
-    <div class="vfwrap">
+    <div class="vfwrap" id="vfw">
     <button class="vf" id="vf" type="button" aria-label="사진 찍기">
       <video id="video" class="hide" playsinline muted autoplay></video><span class="flash" id="flash"></span>
       <span class="g"></span><span class="cn k1"></span><span class="cn k2"></span><span class="cn k3"></span><span class="cn k4"></span>
       <span class="pill"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.8-2.4L4 14.6a1.5 1.5 0 0 1 2.3-1.9L9 15"/></svg>탭해서 촬영</b></span>
     </button>
     <div class="zoom hide" id="zoom" role="group" aria-label="줌"></div>
+    <div class="ostrip hide" id="strip" aria-label="이 구역 사진"></div>
     </div>
     <div class="zl">답사 구역 기록</div>
     <div class="zones" id="zones" role="group" aria-label="답사 구역"></div>
     <div class="tray hide" id="tray">
-      <div class="strip" id="strip" aria-label="이 구역 사진"></div>
       <div class="note">
         <select id="n-zone" aria-label="이 사진의 구역"></select>
         <input id="n-text" maxlength="500" placeholder="이 사진 메모" autocomplete="off" aria-label="이 사진 메모">
         <button class="del mic2 hide" id="n-mic" type="button" aria-label="음성 메모"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="ndone" id="n-done" type="button">완료</button>
       </div>
     </div>
     <div class="shut">
@@ -368,15 +387,15 @@ nav.tabs button[aria-selected=true]{color:var(--accink);font-weight:700}
 
   <section class="view hide" id="v-lens">
     <div class="top"><button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>렌즈 오퍼레이션<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button><button class="qchip" type="button" data-q="1"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg><span class="qt">연결 중</span></button></div>
-    <div class="vfwrap" style="margin-top:4px">
+    <div class="vfwrap" id="lvfw" style="margin-top:4px">
     <button class="vf" id="lvf" type="button" aria-label="사진 찍기">
       <video id="lvideo" class="hide" playsinline muted autoplay></video><span class="flash" id="lflash"></span>
       <span class="g"></span><span class="cn k1"></span><span class="cn k2"></span><span class="cn k3"></span><span class="cn k4"></span>
       <span class="pill"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.8-2.4L4 14.6a1.5 1.5 0 0 1 2.3-1.9L9 15"/></svg>탭해서 촬영</b></span>
     </button>
     <div class="zoom hide" id="lzoom" role="group" aria-label="줌"></div>
+    <div class="ostrip hide" id="lstrip" aria-label="올리기 전 사진"></div>
     </div>
-    <div class="lstrip hide" id="lstrip" aria-label="올리기 전 사진"></div>
     <div class="shut">
       <button class="sq" id="lalbum" type="button" aria-label="앨범에서 고르기"></button>
       <button class="shutter" id="lshutter" type="button" aria-label="사진 찍기"></button>
