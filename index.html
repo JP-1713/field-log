@@ -369,6 +369,16 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .ostrip{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(20,20,22,.58)}
 .pill{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,255,255,.86)}
 
+/* 새 장소 입력 */
+.lab{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mute)}
+.gbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gbtns .gmap,.gpaste{min-height:44px;font-size:13px}
+.gpaste{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-weight:700}
+.pmeta{margin:0;font-size:12px;color:var(--mute)}.pmeta:empty{display:none}.pmeta b{color:var(--ink)}
+.pempty{margin:0;font-size:13px;color:var(--mute)}
+.linkb{border:0;background:none;padding:6px 2px;color:var(--accink);font-weight:800;font-size:13px;text-decoration:underline}
+#p-create{min-height:42px}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -552,26 +562,20 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   <div class="sh">
     <div class="grab"></div>
     <div class="shh"><h2 id="p-title">장소 정하기</h2><button class="xb" id="p-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <input class="fld" id="p-q" placeholder="장소 이름으로 찾기" autocomplete="off">
+    <input class="fld" id="p-q" placeholder="저장된 장소 찾기" autocomplete="off" aria-label="저장된 장소 찾기">
     <div class="res" id="p-res"></div>
+    <p class="pempty hide" id="p-empty">저장된 장소에 없어요. <button class="linkb" id="p-tonew" type="button">새 장소로 등록</button></p>
+    <button class="second hide" id="p-create" type="button" disabled></button>
     <div class="box">
-      <h3>구글 맵에서 가져오기</h3>
-      <a class="gmap" id="p-gmap" href="https://www.google.com/maps" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span id="p-gmaptext">구글 맵 열기</span></a>
-      <textarea class="fld" id="p-paste" rows="3" placeholder="구글 맵 공유 내용 붙여넣기" style="resize:vertical"></textarea>
-      <div class="prev hide" id="p-prev">
-        <label>장소 이름<input class="fld" id="p-name"></label>
-        <label>주소<input class="fld" id="p-addr"></label>
-        <a id="p-link" target="_blank" rel="noopener"></a>
-        <div class="similar hide" id="p-sim"></div>
-        <button class="primary" id="p-use" type="button">이 장소로 정하기</button>
-      </div>
+      <h3>새 장소</h3>
+      <label class="lab">장소 이름<input class="fld" id="p-name" placeholder="예: 강남 옵티컬 하우스" autocomplete="off"></label>
+      <label class="lab">주소<input class="fld" id="p-addr" placeholder="예: 서울 강남구 압구정로 340" autocomplete="off"></label>
+      <div class="gbtns"><a class="gmap" id="p-gmap" href="https://www.google.com/maps" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 12 6.4a2.6 2.6 0 0 1 0 5.2z"/></svg><span id="p-gmaptext">구글 맵 열기</span></a><button class="gpaste" id="p-pastebtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg>구글 맵 공유 붙여넣기</button></div>
+      <textarea class="fld hide" id="p-paste" rows="3" placeholder="구글 맵에서 장소 › 공유 › 복사한 내용을 여기에 붙여넣기" style="resize:vertical"></textarea>
+      <p class="pmeta" id="p-meta"></p>
+      <div class="similar hide" id="p-sim"></div>
+      <button class="primary" id="p-use" type="button" disabled>이 장소로 정하기</button>
     </div>
-    <div class="box">
-      <h3>직접 만들기</h3>
-      <div class="similar hide" id="p-sim2"></div>
-      <button class="second" id="p-create" type="button" disabled>새 장소 만들기</button>
-    </div>
-    <div style="height:16px;flex:none"></div>
   </div>
 </div>
 <div class="ov hide" id="ov-queue" role="dialog" aria-modal="true" aria-labelledby="q-title">
