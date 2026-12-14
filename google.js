@@ -47,7 +47,7 @@ const NET={ctl:new Set(),hidAt:0};
 function tfetch(url,opts,ms){
   const c=new AbortController(); c.t0=Date.now(); NET.ctl.add(c);
   const t=setTimeout(()=>{c.why="timeout";c.abort();},ms);
-  return fetch(url,Object.assign({},opts,{signal:c.signal})).catch(e=>{ throw c.why==="resume"?{code:"network",retryable:true,resume:true}:c.why==="timeout"?{code:"timeout",retryable:true}:{code:"network",retryable:true}; }).finally(()=>{clearTimeout(t);NET.ctl.delete(c);});
+  return fetch(url,Object.assign({},opts,{signal:c.signal})).catch(e=>{ throw c.why==="resume"?{code:"network",retryable:true,resume:true}:c.why==="timeout"?{code:"timeout",retryable:true}:{code:"network",retryable:true,message:String(e&&e.message||"")}; }).finally(()=>{clearTimeout(t);NET.ctl.delete(c);});
 }
 const waitMs=body=>{ const n=body&&(body.size||body.length)||0; return Math.min(900000,45000+n/40); };
 function netAbort(){ NET.ctl.forEach(c=>{c.why="resume";c.abort();}); }
@@ -108,7 +108,8 @@ function whyGoogle(e){
     case "busy":return "동시에 올리는 사람이 많아요. 자동으로 다시 시도할게요.";
     case "forbidden":return "시트나 사진 폴더 권한이 없어요. 폴더 편집 권한을 요청해 주세요.";
     case "notfound":return "시트나 사진 폴더를 찾을 수 없어요. 권한이 없거나 ID가 달라요.";
-    case "network":return "인터넷 연결이 없어요. 연결되면 자동으로 올려요.";
+    case "network":return e.resume?"다시 올리는 중…":navigator.onLine===false?"인터넷 연결이 없어요. 연결되면 자동으로 올려요.":`구글 연결 실패${e.message?` (${String(e.message).slice(0,60)})`:""}. 자동으로 다시 시도할게요.`;
+    case "lost":return (e.message||"사진 파일을 읽지 못했어요")+". 이 묶음은 지우고 다시 찍어 주세요.";
     case "timeout":return "연결이 느려 끊겼어요. 자동으로 다시 올려요.";
     case "server":return "구글이 잠시 응답하지 않아요. 자동으로 다시 시도할게요.";
     default:return "오류: "+String((e&&e.message)||e).slice(0,160);

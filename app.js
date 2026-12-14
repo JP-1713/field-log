@@ -317,12 +317,15 @@ async function restoreInner(){
 
 /* sending */
 function toB64(blob){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(",")[1]);fr.readAsDataURL(blob);});}
+/* 폰 저장소(IndexedDB)에 있던 사진을 메모리로 다시 읽어서 올림. 아이폰에서 앱을 다시 연 뒤 저장된 사진을 바로 보내면 실패하는 문제 방지 */
+async function fresh(s){ let buf; try{ buf=await s.blob.arrayBuffer(); }catch(e){ throw {code:"lost",message:"폰에 저장된 사진 파일을 읽지 못했어요"}; }
+  if(!buf||!buf.byteLength) throw {code:"lost",message:"폰에 저장된 사진 파일이 비어 있어요"}; return new Blob([buf],{type:mimeOf(s.blob)}); }
 async function sendBatch(b){
   if(fileArgs===null){ try{ fileArgs=!!(await mcp.listTools()).fileArgs; }catch(e){ fileArgs=false; } }
   if(b.mode==="lens") return sendLens(b);
   for(let i=b.ids.length;i<b.shots.length;i++){
     progress=`사진 ${i+1}/${b.shots.length}`; drawQueue();
-    const s=b.shots[i],mt=mimeOf(s.blob),content=fileArgs?{$file:{data:s.blob,name:`photo${i+1}.${extOf(s.blob)}`,type:mt}}:await toB64(s.blob);
+    const s=b.shots[i],mt=mimeOf(s.blob),fb=await fresh(s),content=fileArgs?{$file:{data:fb,name:`photo${i+1}.${extOf(s.blob)}`,type:mt}}:await toB64(fb);
     const r=await call("Google Drive","create_file",{title:`${b.place.name}_${ZSHORT[s.zone]||"사진"}_${s.when.replace(/[-: ]/g,"")}.${extOf(s.blob)}`,contentMimeType:mt,parentId:cfg.folder,disableConversionToGoogleType:true,base64Content:content});
     const p=r.payload||{}; if(!p.id) throw {code:"tool_error",server:"Google Drive",message:"업로드 결과에 파일 ID가 없어요"};
     b.ids.push(p.id); b.links.push(httpsOnly(p.viewUrl)||`https://drive.google.com/file/d/${p.id}/view`); await persist(b);
@@ -341,7 +344,7 @@ async function sendBatch(b){
 async function sendLens(b){
   for(let i=b.ids.length;i<b.shots.length;i++){
     progress=`사진 ${i+1}/${b.shots.length}`; drawQueue();
-    const s=b.shots[i],mt=mimeOf(s.blob),content=fileArgs?{$file:{data:s.blob,name:`photo${i+1}.${extOf(s.blob)}`,type:mt}}:await toB64(s.blob);
+    const s=b.shots[i],mt=mimeOf(s.blob),fb=await fresh(s),content=fileArgs?{$file:{data:fb,name:`photo${i+1}.${extOf(s.blob)}`,type:mt}}:await toB64(fb);
     const r=await call("Google Drive","create_file",{title:`${b.place?b.place.name:"렌즈"}_${s.when.replace(/[-: ]/g,"")}_${i+1}.${extOf(s.blob)}`,contentMimeType:mt,parentId:cfg.lensFolder,disableConversionToGoogleType:true,base64Content:content});
     const p=r.payload||{}; if(!p.id) throw {code:"tool_error",server:"Google Drive",message:"업로드 결과에 파일 ID가 없어요"};
     b.ids.push(p.id); b.links.push(httpsOnly(p.viewUrl)||`https://drive.google.com/file/d/${p.id}/view`); await persist(b);
