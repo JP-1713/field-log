@@ -179,7 +179,7 @@ $("zones").onclick=e=>{ const b=e.target.closest("[data-z]"); if(!b) return; con
 $("placecard").onclick=()=>openPicker();
 $("strip").onclick=async e=>{
   const x=e.target.closest("[data-x]");
-  if(x){ await collapseX(x.closest(".tw")); const i=drafts.findIndex(d=>d.id===x.dataset.x); if(i>=0){ URL.revokeObjectURL(drafts[i].url); await unsaveDraft(drafts[i].id); if(sel===drafts[i].id) sel=null; drafts.splice(i,1); } drawCam(); return; }
+  if(x){ await collapseX(x.closest(".tw")); const i=drafts.findIndex(d=>d.id===x.dataset.x); if(i>=0){ URL.revokeObjectURL(drafts[i].url); await unsaveDraft(drafts[i].id,true); if(sel===drafts[i].id) sel=null; drafts.splice(i,1); } drawCam(); return; }
   const b=e.target.closest("[data-d]"); if(!b) return;
   if(editing&&sel===b.dataset.d){ editing=false; } else { sel=b.dataset.d; editing=true; }
   drawCam(); if(editing) setTimeout(()=>$("n-text").focus(),50); };
@@ -296,20 +296,38 @@ $("p-close").onclick=closePicker;
 
 /* storage */
 const DB={db:null,
-  open(){ if(this.db) return Promise.resolve(this.db); return new Promise((res,rej)=>{ const r=indexedDB.open("fieldlog",2); r.onupgradeneeded=()=>{ const db=r.result; if(!db.objectStoreNames.contains("outbox")) db.createObjectStore("outbox",{keyPath:"id"}); if(!db.objectStoreNames.contains("drafts")) db.createObjectStore("drafts",{keyPath:"id"}); }; r.onsuccess=()=>{this.db=r.result;res(r.result)}; r.onerror=()=>rej(r.error); }); },
+  open(){ if(this.db) return Promise.resolve(this.db); return new Promise((res,rej)=>{ const r=indexedDB.open("fieldlog",3); r.onupgradeneeded=()=>{ const db=r.result; for(const n of ["outbox","drafts","photos"]) if(!db.objectStoreNames.contains(n)) db.createObjectStore(n,{keyPath:"id"}); }; r.onsuccess=()=>{this.db=r.result;res(r.result)}; r.onerror=()=>rej(r.error); }); },
+  async tx(stores,fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction(stores,"readwrite"); fn(n=>t.objectStore(n)); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); },
   async run(store,mode,fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction(store,mode),q=fn(t.objectStore(store)); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>rej(t.error); }); }};
-async function persist(it){ if(!idbOk) return; try{ await DB.run("outbox","readwrite",s=>s.put(it)); }catch(e){ idbOk=false; } }
-async function unpersist(id){ if(!idbOk) return; try{ await DB.run("outbox","readwrite",s=>s.delete(id)); }catch(e){} }
-async function saveDraft(d){ if(!idbOk) return; const {url,...rest}=d; try{ await DB.run("drafts","readwrite",s=>s.put(rest)); }catch(e){ idbOk=false; } }
-async function unsaveDraft(id){ if(!idbOk) return; try{ await DB.run("drafts","readwrite",s=>s.delete(id)); }catch(e){} }
+/* 사진 원본은 "photos"에 한 번만 저장하고, 대기열·임시 기록에는 글자 정보만 저장.
+   아이폰은 사진이 든 기록을 고쳐 쓰면 같은 기록의 다른 사진을 못 읽게 되는 문제가 있어서(앱을 켤 때마다 1장씩만 올라가던 원인) 이렇게 나눔 */
+const phSaved=new Set();
+const strip=b=>Object.assign({},b,{shots:b.shots.map(({blob,...r})=>r)});
+async function persist(it){ if(!idbOk) return; try{ await DB.tx(["outbox","photos"],st=>{ for(const s of it.shots) if(s.blob&&!phSaved.has(s.id)) st("photos").put({id:s.id,blob:s.blob}); st("outbox").put(strip(it)); }); it.shots.forEach(s=>phSaved.add(s.id)); }catch(e){ idbOk=false; } }
+async function unpersist(id,b){ if(!idbOk) return; try{ await DB.tx(["outbox","photos"],st=>{ st("outbox").delete(id); if(b) for(const s of b.shots){ st("photos").delete(s.id); phSaved.delete(s.id); } }); }catch(e){} }
+async function saveDraft(d){ if(!idbOk) return; const {url,blob,...rest}=d; try{ await DB.tx(["drafts","photos"],st=>{ if(blob&&!phSaved.has(d.id)) st("photos").put({id:d.id,blob}); st("drafts").put(rest); }); phSaved.add(d.id); }catch(e){ idbOk=false; } }
+async function unsaveDraft(id,drop){ if(!idbOk) return; try{ await DB.tx(["drafts","photos"],st=>{ st("drafts").delete(id); if(drop){ st("photos").delete(id); phSaved.delete(id); } }); }catch(e){} }
 async function restore(){ await restoreInner(); drawLens(); drawHome(); renderLens(); }
 async function restoreInner(){
   try{
-    const q=await DB.run("outbox","readonly",s=>s.getAll());
+    const q=await DB.run("outbox","readonly",s=>s.getAll()), d=await DB.run("drafts","readonly",s=>s.getAll());
+    const ph=new Map(((await DB.run("photos","readonly",s=>s.getAll()))||[]).map(x=>[x.id,x.blob]));
+    /* 예전 방식(기록 안에 사진)으로 저장된 것 옮기기: 먼저 메모리로 읽은 뒤 photos에 따로 저장 */
+    const mem=async b=>{ try{ const buf=await b.arrayBuffer(); return buf.byteLength?new Blob([buf],{type:b.type||"image/jpeg"}):null; }catch(e){ return null; } };
+    const oldQ=(q||[]).filter(x=>x&&x.shots&&x.shots.some(s=>s.blob)), oldD=(d||[]).filter(x=>x&&x.blob);
+    if(oldQ.length||oldD.length){
+      for(const x of oldQ) for(const s of x.shots) if(s.blob&&!ph.has(s.id)){ const m=await mem(s.blob); if(m) ph.set(s.id,m); }
+      for(const x of oldD) if(!ph.has(x.id)){ const m=await mem(x.blob); if(m) ph.set(x.id,m); }
+      await DB.tx(["outbox","drafts","photos"],st=>{
+        for(const x of oldQ){ for(const s of x.shots) if(ph.has(s.id)) st("photos").put({id:s.id,blob:ph.get(s.id)}); st("outbox").put(strip(x)); }
+        for(const x of oldD){ if(ph.has(x.id)) st("photos").put({id:x.id,blob:ph.get(x.id)}); const {blob,url,...r}=x; st("drafts").put(r); } });
+    }
+    ph.forEach((_,k)=>phSaved.add(k));
+    (q||[]).forEach(x=>x&&x.shots&&x.shots.forEach(s=>{ s.blob=ph.get(s.id)||s.blob||null; }));
+    (d||[]).forEach(x=>{ if(x) x.blob=ph.get(x.id)||x.blob||null; });
     queue=(q||[]).filter(x=>x&&(x.place||x.mode==="lens")).map(x=>{ if(x.shots) return x;
       const shots=(x.photos||[]).map((blob,i)=>({id:x.id+"_"+(i+1),when:x.when,zone:x.zone||"",note:i===0?(x.memo||x.comment||""):"",gps:x.gps||null,thumb:i===0?(x.thumb||""):"",blob}));
       return {id:x.id,when:x.when,place:x.place,shots,ids:x.ids||[],links:x.links||[],storeOk:false,tried:false,err:"",hold:false}; }).filter(x=>x.shots.length).sort((a,b)=>a.id.localeCompare(b.id));
-    const d=await DB.run("drafts","readonly",s=>s.getAll());
     drafts=(d||[]).filter(x=>x&&x.blob&&(x.place||x.mode==="lens")).map(x=>Object.assign(x,{url:URL.createObjectURL(x.blob)})).sort((a,b)=>a.when.localeCompare(b.when));
   }catch(e){ idbOk=false; }
   drawQueue(); drawCam(); render(); pump();
@@ -367,7 +385,7 @@ async function pump(){
     while(queue.length){
       const b=queue[0]; if(b.hold) break;
       try{
-        await sendBatch(b); queue.shift(); await unpersist(b.id); retryDelay=30000;
+        await sendBatch(b); queue.shift(); await unpersist(b.id,b); retryDelay=30000;
         if(b.mode==="lens"){ const pl=b.place||{}; b.shots.forEach((s,i)=>{ lensRows.unshift({id:s.id,when:s.when.slice(0,16),batch:b.id,name:pl.name||NOPLACE,address:pl.address||"",map:pl.map||"",link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; }); lensLoadedAt=0; toast(`${pl.name||"렌즈"} 사진 ${b.shots.length}장 올라감`); renderLens(); drawHome(); if(sv&&isL()) drawStore(); continue; }
         b.shots.forEach((s,i)=>{ rows.unshift({id:s.id,when:s.when.slice(0,16),name:b.place.name,address:b.place.address||"",map:b.place.map||"",zone:s.zone,note:s.note,link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; });
         loadedAt=0; toast(`${b.place.name} 사진 ${b.shots.length}장 올라감`); render(); if(sv) drawStore();
@@ -404,7 +422,7 @@ $("q-list").onclick=async e=>{
   const r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]");
   if(r){ const b=queue.find(q=>q.id===r.dataset.retry); if(b){b.hold=false;b.err="";await persist(b);} drawQueue(); if(pumping&&window.netAbort) netAbort(); else { retryDelay=30000; pump(); } }
   if(d){ if(d.dataset.sure!=="1"){ d.dataset.sure="1"; d.textContent="한 번 더 누르면 삭제"; return; }
-    const i=queue.findIndex(q=>q.id===d.dataset.del); if(i>=0){ if(i===0&&pumping){toast("올리는 중에는 지울 수 없어요.",true);return;} const [b]=queue.splice(i,1); await unpersist(b.id);} drawQueue(); drawCam(); render(); }
+    const i=queue.findIndex(q=>q.id===d.dataset.del); if(i>=0){ if(i===0&&pumping){toast("올리는 중에는 지울 수 없어요.",true);return;} const [b]=queue.splice(i,1); await unpersist(b.id,b);} drawQueue(); drawCam(); render(); }
 };
 window.addEventListener("online",()=>pump());
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) pump(); });
@@ -637,7 +655,7 @@ $("lalbum").onclick=()=>{ if(!cur){ openPicker(); return; } $("lpick").click(); 
 $("lplacecard").onclick=()=>openPicker();
 $("lcam").onchange=e=>{ ls.set("fl.capAt",0); const f=[...e.target.files]; e.target.value=""; addLens(f); };
 $("lpick").onchange=e=>{ const f=[...e.target.files]; e.target.value=""; addLens(f); };
-$("lstrip").onclick=async e=>{ const b=e.target.closest("[data-lx]"); if(!b) return; await collapseX(b.closest(".lt")); const i=drafts.findIndex(x=>x.id===b.dataset.lx); if(i>=0){ URL.revokeObjectURL(drafts[i].url); await unsaveDraft(drafts[i].id); drafts.splice(i,1); } drawLens(); };
+$("lstrip").onclick=async e=>{ const b=e.target.closest("[data-lx]"); if(!b) return; await collapseX(b.closest(".lt")); const i=drafts.findIndex(x=>x.id===b.dataset.lx); if(i>=0){ URL.revokeObjectURL(drafts[i].url); await unsaveDraft(drafts[i].id,true); drafts.splice(i,1); } drawLens(); };
 $("lupload").onclick=async()=>{
   const ds=lensDrafts(); if(!ds.length) return;
   if(!cur){ openPicker(); return; }
