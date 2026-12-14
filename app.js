@@ -377,7 +377,7 @@ async function sendLens(b){
   }
   if(b.tried){ const ids=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:A`},true)).map(c=>c[0]); if(ids.includes(b.shots[0].id)) return; }
   b.tried=true; await persist(b);
-  await call("Google Sheets","append_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A1`,values:b.shots.map((s,i)=>[s.id,s.when.slice(0,16),b.id,s.gps?s.gps.lat:"",s.gps?s.gps.lng:"",b.links[i],b.ids[i],s.thumb||"",who(),safe(pl.name),safe(pl.address||""),safe(regionOf(pl.address)),pl.map||""])});
+  await call("Google Sheets","append_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A1`,values:b.shots.map((s,i)=>[s.id,s.when.slice(0,16),b.id,s.gps?s.gps.lat:"",s.gps?s.gps.lng:"",b.links[i],b.ids[i],s.thumb||"",who(),safe(pl.name),safe(pl.address||""),safe(regionOf(pl.address)),pl.map||"",safe(s.note||"")])});
 }
 async function pump(){
   if(pumping||!mcp) return; pumping=true; clearTimeout(retryTimer);
@@ -386,7 +386,7 @@ async function pump(){
       const b=queue[0]; if(b.hold) break;
       try{
         await sendBatch(b); queue.shift(); await unpersist(b.id,b); retryDelay=30000;
-        if(b.mode==="lens"){ const pl=b.place||{}; b.shots.forEach((s,i)=>{ lensRows.unshift({id:s.id,when:s.when.slice(0,16),batch:b.id,name:pl.name||NOPLACE,address:pl.address||"",map:pl.map||"",link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; }); lensLoadedAt=0; toast(`${pl.name||"렌즈"} 사진 ${b.shots.length}장 올라감`); renderLens(); drawHome(); if(sv&&isL()) drawStore(); continue; }
+        if(b.mode==="lens"){ const pl=b.place||{}; b.shots.forEach((s,i)=>{ lensRows.unshift({id:s.id,when:s.when.slice(0,16),batch:b.id,note:s.note||"",name:pl.name||NOPLACE,address:pl.address||"",map:pl.map||"",link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; }); lensLoadedAt=0; toast(`${pl.name||"렌즈"} 사진 ${b.shots.length}장 올라감`); renderLens(); drawHome(); if(sv&&isL()) drawStore(); continue; }
         b.shots.forEach((s,i)=>{ rows.unshift({id:s.id,when:s.when.slice(0,16),name:b.place.name,address:b.place.address||"",map:b.place.map||"",zone:s.zone,note:s.note,link:b.links[i],fileId:b.ids[i],r:-1}); if(s.thumb) thumbs[s.id]=s.thumb; });
         loadedAt=0; toast(`${b.place.name} 사진 ${b.shots.length}장 올라감`); render(); if(sv) drawStore();
       }catch(e){
@@ -512,7 +512,26 @@ function openStore(name){
   anim(document.querySelector("#v-store .sheet"),[{transform:"translateY(70px)",opacity:.3},{transform:"none",opacity:1}],{duration:340,easing:SPR});
   anim($("shot"),[{opacity:.4,transform:"scale(1.03)"},{opacity:1,transform:"none"}],{duration:300,easing:EO});
 }
-let blobUrls=[];
+let blobUrls=[],ptFor="",ptT=0,ptChain=Promise.resolve();
+/* 렌즈 보관함: 사진마다 제목. 시트 '사진' 탭 N열에 저장, 아직 안 올라간 사진은 올릴 때 같이 기록 */
+function saveTitle(id,v){
+  v=v.trim().slice(0,100);
+  const job=async()=>{
+    const q=queue.find(b=>b.mode==="lens"&&b.shots.some(s=>s.id===id));
+    if(q){ q.shots.find(s=>s.id===id).note=v; await persist(q); return; }
+    const x=lensRows.find(r=>r.id===id); if(!x||(x.note||"")===v) return;
+    if(!(x.r>0)){ const ids=vals(await call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:A`},true)).map(c=>c[0]); const i=ids.indexOf(id); if(i<0) throw {code:"http",message:"시트에서 이 사진을 찾지 못했어요"}; x.r=i+2; }
+    await call("Google Sheets","update_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!N${x.r}`,values:[[safe(v)]]}); x.note=v; };
+  const st=$("s-ptst"), mine=()=>ptFor===id;
+  if(mine()){ st.classList.remove("err"); st.textContent="저장 중…"; }
+  ptChain=ptChain.then(job).then(()=>{ if(mine()){ st.textContent="저장됨"; } const g=document.querySelector(`#s-photos [data-pid="${CSS.escape(id)}"] i`); if(g) g.textContent=v; $("cap").classList.toggle("hide",!v); $("cap").textContent=v; },
+    e=>{ if(mine()){ st.textContent="저장 안 됨 · "+why(e); st.classList.add("err"); } });
+  return ptChain;
+}
+$("s-ptitle").oninput=()=>{ const id=$("s-ptitle").dataset.pid; if(!id) return; clearTimeout(ptT); $("s-ptst").classList.remove("err"); $("s-ptst").textContent="";
+  ptT=setTimeout(()=>saveTitle(id,$("s-ptitle").value),900); };
+$("s-ptitle").onblur=()=>{ const id=$("s-ptitle").dataset.pid; if(!id) return; clearTimeout(ptT); saveTitle(id,$("s-ptitle").value); };
+$("s-ptitle").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); $("s-ptitle").blur(); } };
 function drawStore(){
   if(!sv) return;
   const s=stores().find(x=>x.name===sv.name)||{name:sv.name,photos:[],address:"",map:""};
@@ -533,8 +552,10 @@ function drawStore(){
   $("s-feat").innerHTML=feats.map(f=>`<button class="c ft${sv.feats.has(f)?" on":""}" type="button" data-f="${esc(f)}" aria-pressed="${sv.feats.has(f)}">${esc(f)}</button>`).join("")+`<button class="c add" type="button" id="s-newfeat">+ 추가</button>`;
   $("s-pcount").textContent=`사진 ${ps.length}장`;
   $("s-photos").classList.toggle("selecting",selPh.on);
-  $("s-photos").innerHTML=ps.map((x,i)=>{ const t=x.pending?"":tOf(x), ck=selPh.set.has(x.id); return `<button type="button" class="${i===sv.idx&&!selPh.on?"on":""}${ck?" ck":""}${x.pending?" pend":""}" data-i="${i}" data-pid="${esc(x.id)}" aria-pressed="${selPh.on?ck:i===sv.idx}" aria-label="${esc(x.zone||"")} 사진 ${i+1}${x.pending?" 업로드 대기":""}" style="${t?`background-image:url('${t}')`:""}">${x.pending?`<u>대기</u>`:""}<i>${esc(ZSHORT[x.zone]||"")}</i><b class="ckm" aria-hidden="true">${CHECK}</b></button>`; }).join("");
+  $("s-photos").innerHTML=ps.map((x,i)=>{ const t=x.pending?"":tOf(x), ck=selPh.set.has(x.id); return `<button type="button" class="${i===sv.idx&&!selPh.on?"on":""}${ck?" ck":""}${x.pending?" pend":""}" data-i="${i}" data-pid="${esc(x.id)}" aria-pressed="${selPh.on?ck:i===sv.idx}" aria-label="${esc(x.zone||"")} 사진 ${i+1}${x.pending?" 업로드 대기":""}" style="${t?`background-image:url('${t}')`:""}">${x.pending?`<u>대기</u>`:""}<i>${esc(sv.lens?(x.note||""):(ZSHORT[x.zone]||""))}</i><b class="ckm" aria-hidden="true">${CHECK}</b></button>`; }).join("");
   ps.forEach((x,i)=>{ if(x.pending&&x.blob){ const b=$("s-photos").children[i]; if(b){ const u=URL.createObjectURL(x.blob); blobUrls.push(u); b.style.backgroundImage=`url('${u}')`; } } });
+  if(sv.lens){ const ti=$("s-ptitle"); ti.disabled=!has; ti.dataset.pid=has?p.id:""; $("s-ptlabel").textContent=has?`사진 제목 · ${sv.idx+1}/${ps.length}`:"사진 제목";
+    if(document.activeElement!==ti) ti.value=has?(p.note||""):""; if(ptFor!==(has?p.id:"")){ ptFor=has?p.id:""; $("s-ptst").textContent=""; $("s-ptst").classList.remove("err"); } }
   $("s-save").disabled=!sv.dirty;
   if(has&&!p.pending&&p.fileId&&!full[p.id]) fetchFull(p);
 }
@@ -671,9 +692,9 @@ async function loadLens(){
   if(!mcp) return; lensLoading=true;
   try{
     const [v,pv]=await Promise.all([
-      call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:M`},true).then(vals),
+      call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LT}!A2:N`},true).then(vals),
       call("Google Sheets","get_values",{spreadsheetId:cfg.lensSheet,range:`${LPT}!A2:G`},true).then(vals).catch(()=>[])]);
-    lensRows=v.map((c,i)=>({id:c[0]||"",when:c[1]||"",batch:c[2]||"",link:httpsOnly(c[5]),fileId:c[6]||"",name:c[9]||NOPLACE,address:c[10]||"",region:c[11]||"",map:httpsOnly(c[12]),r:i+2})).filter(x=>x.id).reverse();
+    lensRows=v.map((c,i)=>({id:c[0]||"",when:c[1]||"",batch:c[2]||"",link:httpsOnly(c[5]),fileId:c[6]||"",name:c[9]||NOPLACE,address:c[10]||"",region:c[11]||"",map:httpsOnly(c[12]),note:c[13]||"",r:i+2})).filter(x=>x.id).reverse();
     lensTab={}; pv.forEach((c,i)=>{ if(c[0]) lensTab[c[0]]={name:c[0],address:c[1]||"",region:c[2]||"",map:httpsOnly(c[3]),memo:c[4]||"",updated:c[5]||"",r:i+2}; });
     if(sv&&isL()) drawStore();
     lensLoadedAt=Date.now(); lensErr=""; renderLens(); drawHome(); loadLensThumbs();
@@ -817,7 +838,7 @@ async function doDelete(j){
   const L=j.L, sheet=L?cfg.lensSheet:cfg.sheet, arr=L?lensRows:rows;
   const byId=new Map(); j.photos.forEach(p=>byId.set(p.id,p)); arr.filter(x=>j.places.includes(x.name)).forEach(p=>byId.set(p.id,p));
   const all=[...byId.values()];
-  await clearRows(sheet,L?LT:PT,L?"M":"N",L?13:14,all.map(p=>p.id));
+  await clearRows(sheet,L?LT:PT,L?"N":"N",L?14:14,all.map(p=>p.id));
   if(j.places.length) await clearRows(sheet,L?LPT:ST,L?"G":"I",L?7:9,j.places);
   for(let k=arr.length-1;k>=0;k--) if(byId.has(arr[k].id)) arr.splice(k,1);
   all.forEach(p=>{ delete thumbs[p.id]; delete full[p.id]; });
