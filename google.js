@@ -42,11 +42,22 @@ function readRedirect(){
   AUTH.mode="google";
   return want.app&&!isStandalone()?"ok:elsewhere":"ok";
 }
+/* 통신이 멈춰 있지 않게: 시간 제한 + 화면 꺼졌다 돌아오면 멈춘 요청 끊고 바로 다시 시도 */
+const NET={ctl:new Set(),hidAt:0};
+function tfetch(url,opts,ms){
+  const c=new AbortController(); c.t0=Date.now(); NET.ctl.add(c);
+  const t=setTimeout(()=>{c.why="timeout";c.abort();},ms);
+  return fetch(url,Object.assign({},opts,{signal:c.signal})).catch(e=>{ throw c.why==="resume"?{code:"network",retryable:true,resume:true}:c.why==="timeout"?{code:"timeout",retryable:true}:{code:"network",retryable:true}; }).finally(()=>{clearTimeout(t);NET.ctl.delete(c);});
+}
+const waitMs=body=>{ const n=body&&(body.size||body.length)||0; return Math.min(900000,45000+n/40); };
+function netAbort(){ NET.ctl.forEach(c=>{c.why="resume";c.abort();}); }
+document.addEventListener("visibilitychange",()=>{ if(document.hidden){ NET.hidAt=Date.now(); NET.ctl.forEach(c=>c.hid=1); return; }
+  const h=NET.hidAt; NET.hidAt=0; if(h&&Date.now()-h>5000) NET.ctl.forEach(c=>{ if(c.hid){c.why="resume";c.abort();} }); });
+window.addEventListener("online",()=>NET.ctl.forEach(c=>{ if(Date.now()-c.t0>8000){c.why="resume";c.abort();} }));
 async function api(url,opts={}){
   if(!signedIn()) throw {code:"auth"};
   let r;
-  try{ r=await fetch(url,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+G.token})})); }
-  catch(e){ throw {code:"network",retryable:true}; }
+  r=await tfetch(url,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+G.token})}),waitMs(opts.body));
   if(r.status===401){ G.token=""; G.exp=0; try{localStorage.removeItem("fl.tok")}catch(e){} throw {code:"auth"}; }
   if(!r.ok){ let m=""; try{ m=((await r.json()).error||{}).message||""; }catch(e){}
     throw {code:r.status===403?"forbidden":r.status===404?"notfound":(r.status===429||r.status>=500)?"server":"http",status:r.status,message:m,retryable:r.status===429||r.status>=500}; }
@@ -98,6 +109,7 @@ function whyGoogle(e){
     case "forbidden":return "시트나 사진 폴더 권한이 없어요. 폴더 편집 권한을 요청해 주세요.";
     case "notfound":return "시트나 사진 폴더를 찾을 수 없어요. 권한이 없거나 ID가 달라요.";
     case "network":return "인터넷 연결이 없어요. 연결되면 자동으로 올려요.";
+    case "timeout":return "연결이 느려 끊겼어요. 자동으로 다시 올려요.";
     case "server":return "구글이 잠시 응답하지 않아요. 자동으로 다시 시도할게요.";
     default:return "오류: "+String((e&&e.message)||e).slice(0,160);
   }
@@ -105,8 +117,8 @@ function whyGoogle(e){
 
 /* ---------- 구글 계정 없이: 팀 비밀번호 + 앱스 스크립트 중계 ---------- */
 async function relayCall(action,input){
-  let r; try{ r=await fetch(CFG.relayUrl,{method:"POST",body:JSON.stringify({pass:RELAY.pass,name:RELAY.name,action,input:input||{}})}); }
-  catch(e){ throw {code:"network",retryable:true}; }
+  const body=JSON.stringify({pass:RELAY.pass,name:RELAY.name,action,input:input||{}});
+  const r=await tfetch(CFG.relayUrl,{method:"POST",body},waitMs(body)+30000);
   if(!r.ok) throw {code:"server",status:r.status,retryable:true};
   let j; try{ j=await r.json(); }catch(e){ throw {code:"server",message:"중계 응답을 읽지 못했어요",retryable:true}; }
   if(!j.ok) throw {code:j.code||"http",message:j.message||"",retryable:j.code==="busy"||j.code==="server"};

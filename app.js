@@ -372,7 +372,7 @@ async function pump(){
         const soft=!!(e&&(e.retryable||["server_unavailable","upstream_error","rate_limited","cancelled","auth","not_granted","network"].includes(e.code)));
         b.err=why(e); b.hold=!soft; await persist(b);
         /* 실패하면 30초→1분→2분→…최대 5분 간격으로 다시 시도, 인터넷이 끊겨 있으면 연결될 때까지 기다림 */
-        if(soft){ if(navigator.onLine!==false) retryTimer=setTimeout(pump,retryDelay); retryDelay=Math.min(retryDelay*2,300000); } else toast(b.err,true);
+        if(soft){ const now=!!(e&&e.resume); if(navigator.onLine!==false) retryTimer=setTimeout(pump,now?600:retryDelay); if(!now) retryDelay=Math.min(retryDelay*2,300000); } else toast(b.err,true);
         break;
       }
     }
@@ -399,7 +399,7 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-q]")){ drawQue
 $("q-close").onclick=()=>$("ov-queue").classList.add("hide");
 $("q-list").onclick=async e=>{
   const r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]");
-  if(r){ const b=queue.find(q=>q.id===r.dataset.retry); if(b){b.hold=false;b.err="";await persist(b);} drawQueue(); pump(); }
+  if(r){ const b=queue.find(q=>q.id===r.dataset.retry); if(b){b.hold=false;b.err="";await persist(b);} drawQueue(); if(pumping&&window.netAbort) netAbort(); else { retryDelay=30000; pump(); } }
   if(d){ if(d.dataset.sure!=="1"){ d.dataset.sure="1"; d.textContent="한 번 더 누르면 삭제"; return; }
     const i=queue.findIndex(q=>q.id===d.dataset.del); if(i>=0){ if(i===0&&pumping){toast("올리는 중에는 지울 수 없어요.",true);return;} const [b]=queue.splice(i,1); await unpersist(b.id);} drawQueue(); drawCam(); render(); }
 };
