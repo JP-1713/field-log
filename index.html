@@ -385,6 +385,16 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .pgrid i:empty{display:none}
 .lensmode .pgrid i{text-align:left;padding:0 5px;text-overflow:ellipsis}
 
+.shbody{display:grid;gap:12px;padding:4px 19px max(16px,env(safe-area-inset-bottom))}
+.shstrip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-height:56px}.shstrip::-webkit-scrollbar{display:none}
+.shstrip span{flex:none;width:56px;height:56px;border-radius:8px;background:#eeece8 center/cover;position:relative}
+.shstrip span.wait{opacity:.45}.shstrip span.bad{outline:2px solid #d93025;outline-offset:-2px}
+.shtext{font-weight:400;color:var(--ink);min-height:120px;padding:10px 12px;line-height:1.45;font-size:15px;resize:vertical}
+.shstat{font-size:13px;color:var(--mute);min-height:18px}
+#ov-share .gbtns{display:flex;gap:10px}#ov-share .gbtns .primary{flex:1}#ov-share .primary:disabled{opacity:.5}
+.shhint{font-size:12px;color:var(--mute);line-height:1.5}
+#s-selfoot .retake{padding:0 14px}#s-selshare:disabled{opacity:.45}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -504,7 +514,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div class="sheet" role="region" aria-labelledby="s-title">
       <div class="sbody">
         <div class="grab"></div>
-        <div class="shd"><h2 id="s-title">답사 기록 시트</h2><button class="xb trashb" id="s-delplace" type="button" aria-label="이 장소 삭제"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="xb" id="s-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <div class="shd"><h2 id="s-title">답사 기록 시트</h2><button class="xb" id="s-share" type="button" aria-label="이 장소 사진 공유"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button><button class="xb trashb" id="s-delplace" type="button" aria-label="이 장소 삭제"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="xb" id="s-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <div class="lensonly"><div class="flrow"><div class="fl" id="s-ptlabel">사진 제목</div><span class="ptst" id="s-ptst"></span></div><input class="fld" id="s-ptitle" maxlength="100" placeholder="이 사진 제목" autocomplete="off" enterkeyhint="done" aria-label="사진 제목"></div>
         <div><div class="fl" id="s-plabel">매장</div>
           <div class="prow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5b14" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><b id="s-pname"></b><a class="linkchg hide" id="s-map" target="_blank" rel="noopener">구글 맵<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div></div>
@@ -516,7 +526,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
         </div>
         <div><div class="flrow"><div class="fl" id="s-pcount">사진</div><button class="tbtn" id="s-sel" type="button">선택</button></div><div class="pgrid" id="s-photos"></div></div>
       </div>
-      <div class="sfoot hide" id="s-selfoot"><button class="retake" id="s-selcancel" type="button">취소</button><button class="save danger" id="s-seldel" type="button" disabled>사진을 고르세요</button></div>
+      <div class="sfoot hide" id="s-selfoot"><button class="retake" id="s-selcancel" type="button">취소</button><button class="retake" id="s-selshare" type="button" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>공유</span></button><button class="save danger" id="s-seldel" type="button" disabled>사진을 고르세요</button></div>
       <div class="sfoot" id="s-foot"><button class="retake" id="s-more" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>추가 촬영</button><button class="save" id="s-save" type="button">기록 저장하기</button></div>
     </div>
   </section>
@@ -565,6 +575,19 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   </nav>
 </div>
 
+<div class="ov hide" id="ov-share" role="dialog" aria-modal="true" aria-labelledby="sh-title">
+  <div class="sh">
+    <div class="grab"></div>
+    <div class="shh"><h2 id="sh-title">사진 공유</h2><button class="xb" id="sh-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="shbody">
+      <div class="shstrip" id="sh-strip"></div>
+      <label class="lab">같이 보낼 글<textarea class="fld shtext" id="sh-text" rows="6" maxlength="4000"></textarea></label>
+      <div class="shstat" id="sh-stat"></div>
+      <div class="gbtns"><button class="retake" id="sh-copy" type="button">글 복사</button><button class="primary" id="sh-go" type="button" disabled>준비 중…</button></div>
+      <div class="shhint">공유 화면에서 Slack을 고르고 채널을 정하면 됩니다. Slack은 한 번에 10장까지라 넘으면 나눠서 보냅니다.</div>
+    </div>
+  </div>
+</div>
 <div class="ov hide" id="ov-place" role="dialog" aria-modal="true" aria-labelledby="p-title">
   <div class="sh">
     <div class="grab"></div>

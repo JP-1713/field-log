@@ -898,7 +898,54 @@ function swipeable(box,L){
 swipeable($("out"),false); swipeable($("lout"),true);
 /* 장소 안 사진: 선택해서 여러 장 지우기 */
 function drawSelPh(){ const on=selPh.on; $("s-selfoot").classList.toggle("hide",!on); $("s-foot").classList.toggle("hide",on);
-  $("s-sel").textContent=on?"취소":"선택"; const n=selPh.set.size; $("s-seldel").disabled=!n; $("s-seldel").textContent=n?`사진 ${n}장 삭제`:"사진을 고르세요"; }
+  $("s-sel").textContent=on?"취소":"선택"; const n=selPh.set.size; $("s-seldel").disabled=!n; $("s-seldel").textContent=n?`${n}장 삭제`:"사진을 고르세요";
+  $("s-selshare").disabled=!n; $("s-selshare").querySelector("span").textContent=n?`${n}장 공유`:"공유"; }
+/* 장소 사진 공유: 원본을 받아 둔 뒤 폰 공유 화면(Slack 등)으로 보냄. Slack은 한 번에 10장까지라 10장씩 나눔 */
+const SHARE_MAX=10; let shareSt=null;
+function shareText(s,ps,L){ const out=[`📍 ${s.name}`]; if(s.address) out.push(s.address); if(s.map) out.push(s.map);
+  if(!L){ const g=(GRADES.find(([k])=>k===s.grade)||[])[1]; if(g) out.push(`입점 적합도: ${g}`); if(s.feats&&s.feats.length) out.push(`공간 특징: ${s.feats.join(", ")}`); }
+  if(s.memo) out.push(`메모: ${s.memo}`);
+  out.push("",`사진 ${ps.length}장`);
+  ps.forEach((p,i)=>{ const t=L?(p.note||""):[p.zone,p.note].filter(Boolean).join(" · "); out.push(`${i+1}. ${t?t+" — ":""}${p.when}`); });
+  return out.join("\n"); }
+const fileName=n=>String(n).replace(/[^\p{L}\p{N} ._-]/gu,"").trim().replace(/\s+/g,"_").slice(0,40)||"photo";
+function dataBlob(src){ const m=/^data:([^;]+);base64,(.*)$/.exec(src||""); if(!m) return null; const bin=atob(m[2]), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:m[1]}); }
+async function fileOf(p,i,name){ let blob=null;
+  if(p.pending&&p.blob) blob=p.blob;
+  else { if(!full[p.id]&&p.fileId) await fetchFull(p); blob=dataBlob(full[p.id]); }
+  if(!blob||!blob.size) return null; const type=blob.type||"image/jpeg", ext=(type.split("/")[1]||"jpg").replace("jpeg","jpg");
+  return new File([blob],`${fileName(name)}_${String(i+1).padStart(2,"0")}.${ext}`,{type}); }
+async function openShare(ps){ if(!sv||!ps.length) return; const L=!!sv.lens;
+  const s=stores(L).find(x=>x.name===sv.name)||{name:sv.name,address:"",map:"",memo:"",feats:[],grade:""};
+  const st=shareSt={files:new Array(ps.length),state:ps.map(()=>0),done:0,next:0,ps,s};
+  $("sh-text").value=shareText(s,ps,L); $("sh-title").textContent=`${s.name} · 사진 ${ps.length}장`;
+  $("sh-strip").innerHTML=ps.map((p,i)=>`<span class="wait" data-k="${i}" style="${tOf(p)?`background-image:url('${tOf(p)}')`:""}"></span>`).join("");
+  ps.forEach((p,i)=>{ if(p.pending&&p.blob){ const u=URL.createObjectURL(p.blob); blobUrls.push(u); const e=$("sh-strip").children[i]; if(e) e.style.backgroundImage=`url('${u}')`; } });
+  $("ov-share").classList.remove("hide"); drawShare();
+  let k=0; const worker=async()=>{ while(k<ps.length&&shareSt===st){ const i=k++; let f=null; try{ f=await fileOf(ps[i],i,s.name); }catch(e){} if(shareSt!==st) return;
+    st.files[i]=f; st.state[i]=f?1:2; st.done++; const e=$("sh-strip").children[i]; if(e) e.className=f?"":"bad"; drawShare(); } };
+  await Promise.all([worker(),worker(),worker()]); }
+function drawShare(){ const st=shareSt; if(!st) return; const n=st.ps.length, ready=st.done===n, ok=st.files.filter(Boolean), bad=st.state.filter(x=>x===2).length;
+  $("sh-stat").textContent=!ready?`원본 사진 받는 중 ${st.done}/${n}`:bad?`${ok.length}장 준비됨 · ${bad}장은 못 받아 빠짐`:`${ok.length}장 준비됨`;
+  const go=$("sh-go"); go.disabled=!ready;
+  if(!ready){ go.textContent="준비 중…"; return; }
+  if(!ok.length){ go.textContent="글만 공유"; return; }
+  if(ok.length<=SHARE_MAX){ go.textContent=st.next?"다시 공유":`공유하기 · ${ok.length}장`; return; }
+  const a=st.next>=ok.length?0:st.next, b=Math.min(ok.length,a+SHARE_MAX);
+  go.textContent=st.next>=ok.length?"처음부터 다시 공유":`${a+1}–${b}장 공유 (${Math.ceil(b/SHARE_MAX)}/${Math.ceil(ok.length/SHARE_MAX)})`; }
+function closeShare(){ shareSt=null; $("ov-share").classList.add("hide"); }
+$("sh-close").onclick=closeShare; $("ov-share").addEventListener("click",e=>{ if(e.target===$("ov-share")) closeShare(); });
+$("sh-copy").onclick=async()=>{ try{ await navigator.clipboard.writeText($("sh-text").value); toast("글을 복사했어요"); }catch(e){ $("sh-text").select(); toast("글을 길게 눌러 복사해 주세요",true); } };
+$("sh-go").onclick=async()=>{ const st=shareSt; if(!st||st.done<st.ps.length) return;
+  const ok=st.files.filter(Boolean); if(st.next>=ok.length) st.next=0;
+  const part=ok.slice(st.next,st.next+SHARE_MAX), txt=$("sh-text").value;
+  const data=!part.length?{text:txt}:st.next===0?{files:part,text:txt}:{files:part,text:`📍 ${st.s.name} (${st.next+1}–${st.next+part.length}/${ok.length})`};
+  const can=navigator.share&&(!data.files||(navigator.canShare&&navigator.canShare({files:data.files})));
+  if(!can){ try{ await navigator.clipboard.writeText(txt); }catch(e){} toast("이 화면에서는 사진 공유를 못 해요. 폰에 설치한 앱에서 해 주세요. 글은 복사했어요",true); return; }
+  try{ await navigator.share(data); if(part.length) st.next+=SHARE_MAX; drawShare(); if(st.next>=ok.length) toast("공유했어요"); }
+  catch(e){ if(e&&e.name==="AbortError") return; toast(e&&e.name==="NotAllowedError"?"한 번 더 눌러 주세요":"공유하지 못했어요",true); } };
+$("s-share").onclick=()=>{ if(!sv) return; const ps=photosOf(sv.name); if(!ps.length){ toast("공유할 사진이 없어요",true); return; } openShare(ps); };
+$("s-selshare").onclick=()=>{ if(!sv) return; const ps=photosOf(sv.name).filter(p=>selPh.set.has(p.id)); openShare(ps); };
 function togglePh(b){ if(b.classList.contains("pend")){ toast("업로드 중인 사진은 올라간 뒤 지울 수 있어요."); return; }
   const id=b.dataset.pid; selPh.set.has(id)?selPh.set.delete(id):selPh.set.add(id); b.classList.toggle("ck",selPh.set.has(id)); b.setAttribute("aria-pressed",selPh.set.has(id)); drawSelPh(); }
 function setSelPh(on,first){ selPh.on=on; selPh.set.clear(); if(first&&!first.classList.contains("pend")) selPh.set.add(first.dataset.pid); drawStore(); drawSelPh(); }
