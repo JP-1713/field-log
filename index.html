@@ -479,6 +479,18 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .pday{margin-top:6px}.pday h4{margin:10px 0 6px;font-size:14px}
 .pwarn{background:#fdecec;color:#b42318;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700}
 
+.tsw{position:relative;overflow:hidden;padding:12px;margin:-12px;pointer-events:none}
+.tsw.tw{margin:-12px -12px -4px}
+.tsw>*{pointer-events:auto}
+.tswc{position:relative;z-index:1;background:var(--bg);border-radius:16px;transition:transform .22s cubic-bezier(.2,.8,.2,1);touch-action:pan-y}
+.tswc>.trow,.tswc>.tcard{margin-bottom:0}
+.tswdel{position:absolute;inset:12px;border:0;border-radius:14px;background:#e5483d;color:#fff;font:inherit;display:flex;align-items:stretch;justify-content:flex-start;padding:0;visibility:hidden}
+.tswdel>span{width:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:800}.tswdel b{font-weight:800}
+.tswdel.r{justify-content:flex-end}
+.tsw.mv .tswdel,.tsw.open .tswdel{visibility:visible}
+.tunhide{display:block;margin:6px auto 0;background:none;border:0;color:var(--mute);font:inherit;font-size:13px;text-decoration:underline;padding:8px}
+.toast button{margin-left:14px;background:none;border:0;color:#ffb38f;font:inherit;font-weight:700;padding:2px 0;cursor:pointer}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
