@@ -438,6 +438,21 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .tacts .on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .tnote{font-size:12px;color:var(--mute);line-height:1.5;padding:14px 4px}
 
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chkrow{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px;font-weight:700}.chkrow input{width:24px;height:24px;accent-color:var(--acc)}
+.seg4{grid-template-columns:repeat(4,minmax(0,1fr))}.seg4 button{min-height:42px;font-size:14px}
+.legrow{display:flex;align-items:center;gap:8px;margin-top:6px}.legrow .inl{display:flex;align-items:center;gap:6px;color:var(--ink)}.legrow .inl .fld{width:84px}
+.srctag{font-size:12px;color:var(--mute);font-weight:500;flex:1}
+.staddr{font-size:13px;color:var(--mute);margin-top:-6px}
+.dangerb{color:#b42318;border-color:#f1c7c2}
+.tdayacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px 0 6px}
+.tdayacts button{min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:700;color:var(--ink)}
+.tdayacts .dark{background:var(--ink);border-color:var(--ink);color:var(--bg)}.tdayacts button:disabled{opacity:.5}
+.leg.bad{color:#b42318;font-weight:700}.leg.bad i{background:#f1c7c2}
+.tfix{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--acctint);border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+.tfix button{flex:none;min-height:38px;padding:0 12px;border-radius:10px;border:0;background:var(--acc);color:#fff;font-weight:700;font-size:13px}
+.stp .warn{display:block;font-size:12px;color:#b42318;font-weight:700;margin-top:2px}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -636,6 +651,41 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   </nav>
 </div>
 
+<div class="ov hide" id="ov-stop" role="dialog" aria-modal="true" aria-labelledby="st-title">
+  <div class="sh">
+    <div class="grab"></div>
+    <div class="shh"><h2 id="st-title">방문지 수정</h2><button class="xb" id="st-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="shbody">
+      <div class="staddr" id="st-addr"></div>
+      <div class="g2"><label class="lab">시간<input class="fld" id="st-time" type="time"></label>
+        <label class="lab">체류<select class="fld" id="st-stay"></select></label></div>
+      <label class="chkrow"><span>약속 시간이라 옮기지 않기</span><input type="checkbox" id="st-fixed"></label>
+      <div class="lab" id="st-legwrap">앞 장소에서 오는 이동
+        <div class="seg seg4" id="st-mode" role="group" aria-label="이동수단"></div>
+        <div class="legrow"><label class="lab inl"><input class="fld" id="st-travel" type="number" min="0" max="600" inputmode="numeric" aria-label="이동시간(분)"><span>분</span></label><span id="st-src" class="srctag"></span><button class="second" id="st-requery" type="button">구글로 다시 조회</button></div>
+      </div>
+      <label class="lab">영업시간 (그날)<input class="fld" id="st-hours" placeholder="예: 10:00–20:00 또는 휴무"></label>
+      <label class="lab">메모<textarea class="fld" id="st-memo" rows="2"></textarea></label>
+      <div class="g2"><button class="second" id="st-up" type="button">앞으로</button><button class="second" id="st-down" type="button">뒤로</button></div>
+      <div class="gbtns"><button class="retake dangerb" id="st-del" type="button">이 방문 빼기</button><button class="primary" id="st-save" type="button">저장</button></div>
+    </div>
+  </div>
+</div>
+<div class="ov hide" id="ov-add" role="dialog" aria-modal="true" aria-labelledby="ad-title">
+  <div class="sh">
+    <div class="grab"></div>
+    <div class="shh"><h2 id="ad-title">방문지 추가</h2><button class="xb" id="ad-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="shbody">
+      <input class="fld" id="ad-q" placeholder="장소 이름이나 주소" autocomplete="off" enterkeyhint="search">
+      <div class="res gres" id="ad-gres"></div>
+      <label class="lab">장소 이름<input class="fld" id="ad-name"></label>
+      <label class="lab">주소<input class="fld" id="ad-addr"></label>
+      <div class="g2"><label class="lab">구분<select class="fld" id="ad-kind"><option value="">매장</option><option>식사</option><option>숙소</option></select></label>
+        <label class="lab">체류<select class="fld" id="ad-stay"></select></label></div>
+      <button class="primary" id="ad-save" type="button" disabled>이 날짜 맨 뒤에 추가</button>
+    </div>
+  </div>
+</div>
 <div class="ov hide" id="ov-share" role="dialog" aria-modal="true" aria-labelledby="sh-title">
   <div class="sh">
     <div class="grab"></div>

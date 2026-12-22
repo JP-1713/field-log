@@ -162,8 +162,29 @@ if(CFG.mapsKey){
       if(loc&&loc.lat) body.locationBias={circle:{center:{latitude:loc.lat,longitude:loc.lng},radius:50000}};
       const j=await pcall(PH+"places:autocomplete",{method:"POST",body:JSON.stringify(body)});
       return (j.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).slice(0,5).map(p=>({id:p.placeId,main:(p.structuredFormat&&p.structuredFormat.mainText&&p.structuredFormat.mainText.text)||(p.text&&p.text.text)||"",sub:(p.structuredFormat&&p.structuredFormat.secondaryText&&p.structuredFormat.secondaryText.text)||""})); },
+    async find(q){ const j=await pcall(PH+"places:searchText",{method:"POST",body:JSON.stringify({textQuery:q,languageCode:"ko",pageSize:1})},"places.id"); return ((j.places||[])[0]||{}).id||""; },
+    async hours(id,dow){ const j=await pcall(PH+"places/"+encodeURIComponent(id),{method:"GET"},"id,regularOpeningHours");
+      const oh=j.regularOpeningHours; if(!oh||!oh.periods) return "";
+      if(oh.periods.length===1&&!oh.periods[0].close) return "24시간";
+      const hm=o=>String(o.hour||0).padStart(2,"0")+":"+String(o.minute||0).padStart(2,"0");
+      const ps=oh.periods.filter(p=>p.open&&p.open.day===dow);
+      return ps.length?ps.map(p=>hm(p.open)+"–"+(p.close?hm(p.close):"24:00")).join(", "):"휴무"; },
     async details(id){ const u=PH+"places/"+encodeURIComponent(id)+"?languageCode=ko"+(sess?"&sessionToken="+encodeURIComponent(sess):"");
       const j=await pcall(u,{method:"GET"},"id,displayName,formattedAddress,googleMapsUri,location"); sess="";
       return {name:(j.displayName&&j.displayName.text)||"",address:(j.formattedAddress||"").replace(/^대한민국\s*/,""),map:j.googleMapsUri||"",lat:j.location&&j.location.latitude,lng:j.location&&j.location.longitude}; }
+  };
+}
+
+/* 구글 이동시간 (Routes API). 같은 키, API 제한에 Routes API 필요 */
+if(CFG.mapsKey){
+  const RM={택시:"DRIVE",자차:"DRIVE",대중교통:"TRANSIT",도보:"WALK"};
+  window.gRoutes={
+    async minutes(a,b,mode){
+      const pt=x=>x.id?{placeId:x.id}:{address:x.q};
+      const body={origin:pt(a),destination:pt(b),travelMode:RM[mode]||"DRIVE",languageCode:"ko"};
+      const r=await tfetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"X-Goog-Api-Key":CFG.mapsKey,"X-Goog-FieldMask":"routes.duration","Content-Type":"application/json"},body:JSON.stringify(body)},20000);
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok){ const m=(j.error&&j.error.message)||("HTTP "+r.status); throw {code:"maps",message:/not been used|disabled|PERMISSION|blocked/i.test(m)?"키에 Routes API가 허용돼 있는지 확인해 주세요":m}; }
+      const d=((j.routes||[])[0]||{}).duration; if(!d) return 0; return Math.max(1,Math.round(parseInt(d,10)/60)); }
   };
 }
