@@ -417,7 +417,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .trow .tx{flex:1;min-width:0}.trow b{display:block;font-size:15px;color:var(--ink)}.trow .tx{margin-top:0}.trow span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
 .trow.past{opacity:.86}
 .trtop{justify-content:flex-start;gap:4px;padding-left:6px}
-.trhead{display:flex;flex-direction:column;min-width:0}.trhead b{font-size:19px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trhead span{font-size:12px;color:var(--mute)}
+.trhead{display:flex;flex-direction:column;min-width:0;flex:1}.trhead b{font-size:19px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trhead span{font-size:12px;color:var(--mute)}
 .trdays{display:flex;gap:8px;padding:0 15px 12px;overflow-x:auto;flex:none;scrollbar-width:none}.trdays::-webkit-scrollbar{display:none}
 .trdays button{flex:none;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;color:var(--ink)}
 .trdays button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
@@ -452,6 +452,18 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .tfix{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--acctint);border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
 .tfix button{flex:none;min-height:38px;padding:0 12px;border-radius:10px;border:0;background:var(--acc);color:#fff;font-weight:700;font-size:13px}
 .stp .warn{display:block;font-size:12px;color:#b42318;font-weight:700;margin-top:2px}
+
+#trips-new{white-space:nowrap}
+.opl{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.opl .r{display:flex;gap:10px;align-items:baseline;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+.opl .r b{font-variant-numeric:tabular-nums;flex:none;width:46px}.opl .r span{flex:1;min-width:0}.opl .r em{font-style:normal;font-size:12px;color:var(--mute);display:block}
+.opl .r.mv{background:none;padding:2px 10px 2px 66px;font-size:12px;color:var(--mute)}.opl .r .bad{color:#b42318;font-weight:700}
+.opsum{font-size:13px;color:var(--mute);margin-top:8px;line-height:1.5}
+.msec{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:var(--mute);padding:18px 2px 8px}
+.msec button{border:0;background:none;color:var(--accink);font-weight:700;font-size:13px;min-height:36px}
+.mrow{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:var(--card);border:0;border-radius:12px;padding:12px 14px;margin-bottom:6px;color:var(--ink);font-size:14px}
+.mrow b{display:block}.mrow small{display:block;font-size:12px;color:var(--mute);margin-top:2px}.mrow .amt{flex:none;font-variant-numeric:tabular-nums;font-weight:700}
+.mtot{display:flex;justify-content:space-between;padding:10px 14px;font-size:14px;font-weight:800;border-top:2px solid var(--ink);margin-top:4px}
 
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
@@ -630,7 +642,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   <section class="view hide" id="v-trips">
     <div class="top">
       <button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>출장 일정<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="tright"><button class="icon" id="trips-reload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
+      <div class="tright"><button class="tbtn" id="trips-new" type="button">+ 출장 만들기</button><button class="icon" id="trips-reload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
     </div>
     <div class="ascroll" id="trips-out"></div>
   </section>
@@ -639,6 +651,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div class="top trtop">
       <button class="icon" id="trip-back" type="button" aria-label="출장 목록"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
       <div class="trhead"><b id="trip-title"></b><span id="trip-sum"></span></div>
+      <button class="icon" id="trip-img" type="button" aria-label="일정표 이미지로 공유"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
     </div>
     <div class="trdays" id="trip-days" role="tablist" aria-label="날짜"></div>
     <div class="ascroll" id="trip-out"></div>
@@ -651,6 +664,45 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
   </nav>
 </div>
 
+<div class="ov hide" id="ov-trip" role="dialog" aria-modal="true" aria-labelledby="nt-title">
+  <div class="sh">
+    <div class="grab"></div>
+    <div class="shh"><h2 id="nt-title">출장 만들기</h2><button class="xb" id="nt-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="shbody">
+      <label class="lab">출장 이름<input class="fld" id="nt-name" placeholder="예: 워싱턴 DC 출장"></label>
+      <div class="g2"><label class="lab">시작일<input class="fld" id="nt-from" type="date"></label><label class="lab">종료일<input class="fld" id="nt-to" type="date"></label></div>
+      <label class="lab">숙소 (매일 출발·복귀)<input class="fld" id="nt-hq" placeholder="숙소 이름 검색 또는 입력" autocomplete="off"></label>
+      <div class="res gres" id="nt-gres"></div>
+      <div class="staddr" id="nt-haddr"></div>
+      <div class="g2"><label class="lab">매일 출발<input class="fld" id="nt-start" type="time" value="09:00"></label><label class="lab">이동수단<select class="fld" id="nt-mode"><option>택시</option><option>대중교통</option><option>자차</option><option>도보</option></select></label></div>
+      <button class="primary" id="nt-save" type="button" disabled>만들기</button>
+    </div>
+  </div>
+</div>
+<div class="ov hide" id="ov-opt" role="dialog" aria-modal="true" aria-labelledby="op-title">
+  <div class="sh">
+    <div class="grab"></div>
+    <div class="shh"><h2 id="op-title">순서 계산</h2><button class="xb" id="op-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="shbody">
+      <div class="g2"><label class="lab">이동수단<select class="fld" id="op-mode"><option>택시</option><option>대중교통</option><option>자차</option><option>도보</option></select></label><label class="lab">이동 여유<select class="fld" id="op-buf"><option value="0">없음</option><option value="5" selected>5분</option><option value="10">10분</option><option value="15">15분</option></select></label></div>
+      <label class="chkrow"><span>점심 넣기 (11:30–13:30 사이 45분)</span><input type="checkbox" id="op-lunch" checked></label>
+      <label class="chkrow"><span>마지막에 숙소 복귀</span><input type="checkbox" id="op-back" checked></label>
+      <button class="primary" id="op-run" type="button">구글로 계산</button>
+      <div id="op-out" aria-live="polite"></div>
+      <button class="primary hide" id="op-apply" type="button">일정에 반영</button>
+    </div>
+  </div>
+</div>
+<div class="ov hide" id="ov-money" role="dialog" aria-modal="true" aria-labelledby="mo-title">
+  <div class="sh">
+    <div class="grab"></div>
+    <div class="shh"><h2 id="mo-title">숙소</h2><button class="xb" id="mo-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="shbody">
+      <div id="mo-fields" style="display:grid;gap:12px"></div>
+      <div class="gbtns"><button class="retake dangerb" id="mo-del" type="button">삭제</button><button class="primary" id="mo-save" type="button">저장</button></div>
+    </div>
+  </div>
+</div>
 <div class="ov hide" id="ov-stop" role="dialog" aria-modal="true" aria-labelledby="st-title">
   <div class="sh">
     <div class="grab"></div>

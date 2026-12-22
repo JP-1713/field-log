@@ -108,7 +108,7 @@ function show(t){
   $("tab-trip").classList.toggle("hide",mode==="lens"); $("tabs").classList.toggle("three",mode!=="lens");
   $("tab-cam").setAttribute("aria-selected",!isArch&&!isTrip); $("tab-arch").setAttribute("aria-selected",isArch); $("tab-trip").setAttribute("aria-selected",isTrip);
   if(t==="trips"){ drawTrips(); if(mcp&&Date.now()-tripsAt>60000) loadTrips(); }
-  if(t==="trip") drawTrip();
+  if(t==="trip"){ drawTrip(); const tt=trips.find(x=>x.id===tripOpen); if(tt&&mcp) loadMoney(tt); }
   $("archicon").setAttribute("fill",isArch?"currentColor":"none");
   if(t==="arch") enterWs=true; if(t==="larch") enterLens=true;
   if(t==="arch"){ render(); if(mcp&&Date.now()-loadedAt>60000) load(); }
@@ -1088,7 +1088,7 @@ function drawTrip(){
       <button type="button" class="${s.done?"on":""}" data-done="${s.r}" aria-pressed="${s.done}">${s.done?"완료됨":"완료"}</button></div>
       <button class="second" type="button" data-edit="${s.r}">수정 · 순서 · 체류</button></div>`;
   }).join("")+(list.length?"":`<div class="empty">이 날짜에 일정이 없어요</div>`)
-    +`<div class="tdayacts"><button type="button" id="trip-add">+ 방문지 추가</button><button type="button" class="dark" id="trip-fill"${window.gRoutes&&!fillBusy?"":" disabled"}>${fillBusy?esc(fillBusy):"구글로 시간 채우기"}</button></div>`
+    +`<div class="tdayacts"><button type="button" id="trip-add">+ 방문지 추가</button><button type="button" id="trip-fill"${window.gRoutes&&!fillBusy?"":" disabled"}>${fillBusy?esc(fillBusy):"구글로 시간 채우기"}</button><button type="button" class="dark" id="trip-opt" style="grid-column:1/-1"${window.gRoutes&&list.some(s=>!s.done&&!isExtra(s))?"":" disabled"}>남은 순서 다시 계산</button></div>`+moneyHtml(t)
     +(window.gRoutes?"":`<p class="tnote">구글 지도 키가 있어야 이동시간·영업시간을 자동으로 채울 수 있어요.</p>`)+(tripsErr?`<p class="tnote">새로 불러오지 못했어요 · ${esc(tripsErr)}</p>`:"");
 }
 /* 시간 계산: 앞 장소 시작 + 체류 + 이동 = 예상 도착 */
@@ -1213,12 +1213,172 @@ $("ad-save").onclick=async()=>{ const t=curTrip(), name=$("ad-name").value.trim(
   $("ad-save").disabled=true;
   try{ await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${TT}!A:U`,values:[row]}); closeAdd(); toast(`${name} 추가했어요`); tripsAt=0; await loadTrips(); }
   catch(e){ $("ad-save").disabled=false; toast("추가하지 못했어요 · "+why(e),true); } };
+/* ---------- 3단계: 순서 계산 ---------- */
+let optRes=null;
+function openOpt(){ optRes=null; $("op-out").innerHTML=""; $("op-apply").classList.add("hide"); $("op-run").disabled=!window.gRoutes;
+  const m=(dayList().find(s=>s.mode&&s.src==="구글")||dayList().find(s=>s.mode)||{}).mode; if(m) $("op-mode").value=m;
+  $("ov-opt").classList.remove("hide"); }
+const closeOpt=()=>$("ov-opt").classList.add("hide");
+$("op-close").onclick=closeOpt; $("ov-opt").addEventListener("click",e=>{ if(e.target===$("ov-opt")) closeOpt(); });
+const realLoc=s=>!!s&&(!isExtra(s)||/\d/.test(s.address||""));
+function splitDay(list,lunchOn){
+  /* 이미 끝난 곳과 첫 숙소(출발)는 그대로 두고, 남은 곳만 다시 배치 */
+  const head=list.filter((s,k)=>s.done||(k===0&&s.kind==="숙소"));
+  const rest=list.filter(s=>!head.includes(s)); const tail=rest.length&&rest[rest.length-1].kind==="숙소"?rest[rest.length-1]:null;
+  const body=rest.filter(s=>s!==tail); const meals=body.filter(s=>s.kind==="식사");
+  return {head,tail,move:lunchOn?body.filter(s=>s.kind!=="식사"):body,meals:lunchOn?meals:[]}; }
+function simOrder(order,ctx){
+  const {M,idx,start,originI,hotelI,buf,lunchOn,back}=ctx; let t=start,at=originI,travel=0,late=0,closed=0,over=0,lunch=!lunchOn; const rows=[];
+  const tryLunch=()=>{ if(!lunch&&t>=690&&t<=810){ rows.push({lunch:true,t,at}); t+=45; lunch=true; } };
+  for(const s of order){ tryLunch(); const j=idx.get(s); const tr=at<0||j<0?(at<0?0:30):(M[at][j]??30), need=tr?tr+buf:0, arrive=t+need;
+    const H=hoursOf(s.hours), st=s.fixed?tmin(s.t):null; let beg=arrive;
+    if(st!=null){ beg=Math.max(arrive,st); if(arrive>st) late+=arrive-st; } else if(H&&beg<H.o) beg=H.o;
+    if(/휴무|closed/i.test(s.hours)) closed++; else if(H&&beg+(s.stay||0)>H.c) over+=beg+(s.stay||0)-H.c;
+    rows.push({s,t:beg,travel:tr}); travel+=tr; t=beg+(s.stay||0); if(j>=0) at=j; }
+  if(!lunch&&t<=810&&t>=600){ rows.push({lunch:true,t:Math.max(t,690),at}); t=Math.max(t,690)+45; lunch=true; }
+  if(back&&hotelI>=0&&at>=0){ const tr=M[at][hotelI]??30; rows.push({back:true,t:t+tr,travel:tr}); travel+=tr; t+=tr; }
+  return {rows,travel,late,closed,over,end:t,noLunch:lunchOn&&!lunch,score:closed*5000+late*1000+over*300+travel+t*0.3+(lunchOn&&!lunch?100:0)}; }
+function bestOrder(move,ctx){
+  let best=simOrder(move,ctx); const n=move.length;
+  if(n<=7){ const a=move.slice(), c=Array(n).fill(0); let i=0; while(i<n){ if(c[i]<i){ const j=i%2?c[i]:0; [a[j],a[i]]=[a[i],a[j]]; const r=simOrder(a,ctx); if(r.score<best.score) best=r; c[i]++; i=0; } else { c[i]=0; i++; } } }
+  else { let ord=move.slice(), imp=true, g=0; while(imp&&g++<40){ imp=false; for(let i=0;i<n-1;i++) for(let j=i+1;j<n;j++){ const cand=ord.slice(0,i).concat(ord.slice(i,j+1).reverse(),ord.slice(j+1)); const r=simOrder(cand,ctx); if(r.score<best.score){ best=r; ord=cand; imp=true; } } } }
+  return best; }
+$("op-run").onclick=async()=>{
+  const list=dayList(), lunchOn=$("op-lunch").checked, back=$("op-back").checked, mode=$("op-mode").value, buf=+$("op-buf").value||0;
+  const {head,tail,move,meals}=splitDay(list,lunchOn); if(!move.length){ $("op-out").innerHTML='<p class="opsum">순서를 바꿀 방문지가 없어요</p>'; return; }
+  const last=head[head.length-1], hotel=tail||list.find(s=>s.kind==="숙소"&&realLoc(s))||null;
+  const lt=last&&tmin(last.t), start=lt!=null?lt+(last.stay||0):(tmin(move.find(s=>s.t)?.t)??540);
+  $("op-run").disabled=true; $("op-out").innerHTML='<p class="opsum">구글 지도로 장소와 이동시간을 조회하는 중…</p>';
+  try{
+    const pts=[], idx=new Map(); const add=s=>{ if(!realLoc(s)) return -1; const k=pts.length; pts.push(s); return k; };
+    const originI=last&&realLoc(last)?add(last):-1; move.forEach(s=>idx.set(s,add(s))); const hotelI=hotel&&realLoc(hotel)?(hotel===last?originI:add(hotel)):-1;
+    for(const s of pts){ if(!s.pid){ try{ s.pid=await gPlaces.find([s.name,s.address].filter(Boolean).join(" ")); }catch(e){} } }
+    const dow=new Date(tripDay+"T00:00").getDay();
+    for(const s of move){ if(!s.hours&&s.pid&&!isExtra(s)){ try{ s.hours=await gPlaces.hours(s.pid,dow)||""; }catch(e){} } }
+    const M=pts.length>1?await gRoutes.matrix(pts.map(s=>({id:s.pid,q:[s.name,s.address].filter(Boolean).join(" ")})),mode):[[0]];
+    const ctx={M,idx,start,originI,hotelI,buf,lunchOn,back};
+    const now=simOrder(move,ctx), best=bestOrder(move,ctx);
+    optRes={best,mode,head,tail,meals,hotel,lunchOn};
+    const lastName=r=>r.at>=0&&pts[r.at]?pts[r.at].name:"";
+    $("op-out").innerHTML=`<div class="opl">`+best.rows.map(r=>{
+      if(r.lunch) return `<div class="r"><b>${thm(r.t)}</b><span>점심<em>${esc(lastName(r)?lastName(r)+" 인근":"")} · 45분</em></span></div>`;
+      const mv=r.travel?`<div class="r mv">${esc(mode)} ${r.travel}분</div>`:"";
+      if(r.back) return mv+`<div class="r"><b>${thm(r.t)}</b><span>숙소 복귀<em>${esc(hotel?hotel.name:"")}</em></span></div>`;
+      const s=r.s, st=s.fixed?tmin(s.t):null, H=hoursOf(s.hours);
+      const warn=st!=null&&r.t>st?`약속보다 ${r.t-st}분 늦음`:/휴무|closed/i.test(s.hours)?"이날 휴무":H&&r.t+(s.stay||0)>H.c?`${thm(H.c%1440)} 폐점 넘김`:"";
+      return mv+`<div class="r"><b>${thm(r.t)}</b><span>${esc(s.name)}<em>${[s.fixed?"고정":"",s.stay?`체류 ${s.stay}분`:"",s.hours?`영업 ${esc(s.hours)}`:""].filter(Boolean).join(" · ")}${warn?` · <span class="bad">${esc(warn)}</span>`:""}</em></span></div>`; }).join("")+`</div>`
+      +`<p class="opsum">이동 합계 ${best.travel}분 · ${thm(best.end)}에 끝${best.travel<now.travel?` · 지금 순서보다 이동 ${now.travel-best.travel}분 짧음`:" · 지금 순서가 가장 짧아요"}${best.noLunch?" · 점심 넣을 틈 없음":""}${pts.length<move.length+1?" · 주소 없는 곳은 이동 30분으로 계산":""}</p>`;
+    $("op-apply").classList.remove("hide");
+  }catch(e){ $("op-out").innerHTML=`<p class="opsum" style="color:#b42318">계산하지 못했어요 · ${esc(e.message||why(e))}</p>`; }
+  $("op-run").disabled=false; };
+$("op-apply").onclick=async()=>{ const R=optRes; if(!R) return; const t=curTrip(); $("op-apply").disabled=true;
+  try{
+    const all=dayList(); let no=Math.min(...all.map(s=>s.no).filter(n=>n>0),1e9); if(no===1e9) no=1;
+    /* 끝난 곳부터 번호를 다시 매김 */
+    for(const s of R.head){ if(s.no!==no){ s.no=no; await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`${TT}!D${s.r}`,values:[[String(no)]]}); } no++; }
+    let prev=R.head[R.head.length-1]||null;
+    for(const r of R.best.rows){
+      if(r.s){ const s=r.s; s.no=no++; if(!s.fixed||!s.t) s.t=thm(r.t); if(prev){ s.travel=r.travel; s.mode=R.mode; s.src="구글"; } await saveStop(s,true); prev=s; }
+      else if(r.lunch){ const near=(prev?prev.name:"")+" 인근"; const m=R.meals.shift();
+        if(m){ Object.assign(m,{t:thm(r.t),no:no++,stay:45,travel:0,src:"",address:near}); await saveStop(m,true); await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`${TT}!F${m.r}`,values:[[safe(near)]]}); }
+        else await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${TT}!A:U`,values:[[safe(t.title),tripDay,thm(r.t),String(no++),"점심",safe(near),"","식사","","",t.stops[0].k||"",stamp(new Date()),"45","","","","","","","",safe(who())]]}); }
+      else if(r.back){ if(R.tail){ Object.assign(R.tail,{t:thm(r.t),travel:r.travel,mode:R.mode,src:"구글",no:no++}); await saveStop(R.tail,true); }
+        else if(R.hotel){ const h=R.hotel; await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${TT}!A:U`,values:[[safe(t.title),tripDay,thm(r.t),String(no++),safe(h.name),safe(h.address||""),h.map||"","숙소","","",t.stops[0].k||"",stamp(new Date()),"0","","",R.mode,String(r.travel),"구글","숙소 복귀",h.pid||"",safe(who())]]}); } } }
+    if(R.tail&&!R.best.rows.some(r=>r.back)){ R.tail.no=no++; await saveStop(R.tail,true); }
+    for(const m of R.meals) await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`${TT}!A${m.r}:U${m.r}`,values:[Array(21).fill("")]});
+    closeOpt(); toast("새 순서로 바꿨어요"); tripsAt=0; await loadTrips();
+  }catch(e){ toast("반영하지 못했어요 · "+why(e),true); }
+  $("op-apply").disabled=false; };
+/* ---------- 출장 만들기 ---------- */
+let ntHotel=null, ntT=0, ntSeq=0;
+$("trips-new").onclick=()=>{ ntHotel=null; ["nt-name","nt-hq"].forEach(k=>$(k).value=""); $("nt-gres").innerHTML=""; $("nt-haddr").textContent="";
+  const d=todayS(); $("nt-from").value=d; $("nt-to").value=d; $("nt-save").disabled=true; $("ov-trip").classList.remove("hide"); setTimeout(()=>$("nt-name").focus(),60); };
+const closeNt=()=>$("ov-trip").classList.add("hide");
+$("nt-close").onclick=closeNt; $("ov-trip").addEventListener("click",e=>{ if(e.target===$("ov-trip")) closeNt(); });
+$("nt-name").oninput=()=>{ $("nt-save").disabled=!$("nt-name").value.trim(); };
+$("nt-from").onchange=()=>{ if($("nt-to").value<$("nt-from").value) $("nt-to").value=$("nt-from").value; };
+$("nt-hq").oninput=()=>{ ntHotel=null; $("nt-haddr").textContent=""; const q=$("nt-hq").value.trim(), box=$("nt-gres"); clearTimeout(ntT); const my=++ntSeq;
+  if(!window.gPlaces||q.length<2){ box.innerHTML=""; return; }
+  ntT=setTimeout(async()=>{ try{ const r=await gPlaces.auto(q,null); if(my!==ntSeq) return; box.innerHTML=r.map(x=>`<button type="button" data-g="${esc(x.id)}"><b>${esc(x.main)}</b><span>${esc(x.sub||"")}</span></button>`).join(""); }catch(e){ if(my===ntSeq) box.innerHTML=""; } },350); };
+$("nt-gres").onclick=async e=>{ const b=e.target.closest("[data-g]"); if(!b) return;
+  try{ const d=await gPlaces.details(b.dataset.g); ntHotel={name:d.name,address:d.address,map:d.map,pid:b.dataset.g}; $("nt-hq").value=d.name; $("nt-haddr").textContent=d.address; $("nt-gres").innerHTML=""; }catch(err){ toast("숙소 정보를 받지 못했어요",true); } };
+$("nt-save").onclick=async()=>{ const name=$("nt-name").value.trim(); let a=$("nt-from").value, b=$("nt-to").value||a; if(!name||!a) return; if(b<a) [a,b]=[b,a];
+  const days=[]; for(let d=new Date(a+"T00:00");days.length<21;d.setDate(d.getDate()+1)){ const s=stamp(d).slice(0,10); days.push(s); if(s>=b) break; }
+  const h=ntHotel||{name:$("nt-hq").value.trim()||"숙소",address:"",map:"",pid:""}, id="trip-"+Date.now().toString(36), mode=$("nt-mode").value, st=$("nt-start").value||"09:00";
+  const rows=days.map(d=>[safe(name),d,st,"0",safe(h.name),safe(h.address),h.map||"","숙소","","",id,stamp(new Date()),"0","","",mode,"","","출발",h.pid||"",safe(who())]);
+  $("nt-save").disabled=true;
+  try{ await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`${TT}!A:U`,values:rows});
+    if(h.name&&h.name!=="숙소") call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`'${HT}'!A:I`,values:[[id,safe(h.name),safe(h.address),a,b,"","","",safe(who())]]}).catch(()=>{});
+    closeNt(); tripsAt=0; await loadTrips(); tripOpen=id; ls.set("fl.tripOpen",id); tripDay=""; show("trip"); toast(`${name} 만들었어요 · + 방문지 추가로 장소를 넣으세요`); }
+  catch(e){ $("nt-save").disabled=false; toast("만들지 못했어요 · "+why(e),true); } };
+/* ---------- 숙소 · 경비 ---------- */
+const HT="출장 숙소", CT="출장 경비";
+let money={};
+const tidOf=t=>(t.stops.find(s=>s.k)||{}).k||t.id;
+async function loadMoney(t){ const id=tidOf(t);
+  try{ const [h,c]=await Promise.all([call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`'${HT}'!A2:I`},true).then(vals),call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`'${CT}'!A2:G`},true).then(vals)]);
+    money[id]={hotels:h.map((x,i)=>({r:i+2,v:x})).filter(x=>(x.v[0]||"")===id),costs:c.map((x,i)=>({r:i+2,v:x})).filter(x=>(x.v[0]||"")===id),err:""}; }
+  catch(e){ money[id]={hotels:[],costs:[],err:why(e)}; }
+  if(!$("v-trip").classList.contains("hide")&&tripOpen===t.id) drawTrip(); }
+const num=v=>Number(String(v??"").replace(/[^\d.-]/g,""))||0;
+const won=n=>n.toLocaleString("ko-KR");
+function moneyHtml(t){ const m=money[tidOf(t)]; if(!m) return `<div class="msec">숙소 · 경비</div><div class="skel" aria-hidden="true"></div>`;
+  const H=m.hotels.map((x,i)=>`<button class="mrow" type="button" data-money="h" data-i="${i}"><span><b>${esc(x.v[1]||"숙소")}</b><small>${esc([x.v[3]&&x.v[4]?`${x.v[3]} → ${x.v[4]}`:"",x.v[5],x.v[7]].filter(Boolean).join(" · ")||x.v[2]||"")}</small></span><span class="amt">${x.v[6]?esc(won(num(x.v[6]))):""}</span></button>`).join("");
+  let ta=0,th=0,te=0; const C=m.costs.map((x,i)=>{ const a=num(x.v[2]),h=num(x.v[3]),e=num(x.v[4]); ta+=a;th+=h;te+=e;
+    return `<button class="mrow" type="button" data-money="c" data-i="${i}"><span><b>${esc(x.v[1]||"이름 없음")}</b><small>항공 ${won(a)} · 숙박 ${won(h)} · 기타 ${won(e)}${x.v[5]?" · "+esc(x.v[5]):""}</small></span><span class="amt">${won(a+h+e)}</span></button>`; }).join("");
+  return `<div class="msec"><span>숙소</span><button type="button" data-money="h" data-i="">+ 숙소</button></div>${H||'<p class="tnote" style="padding:0 4px">숙소가 없어요</p>'}
+    <div class="msec"><span>경비</span><button type="button" data-money="c" data-i="">+ 경비</button></div>${C||'<p class="tnote" style="padding:0 4px">경비가 없어요</p>'}
+    ${m.costs.length?`<div class="mtot"><span>합계 (항공 ${won(ta)} · 숙박 ${won(th)} · 기타 ${won(te)})</span><span>${won(ta+th+te)}원</span></div>`:""}${m.err?`<p class="tnote">불러오지 못했어요 · ${esc(m.err)}</p>`:""}`; }
+const MF={h:{title:"숙소",tab:HT,last:"I",f:[["숙소","text",1],["주소","text",2],["체크인","date",3],["체크아웃","date",4],["투숙","text",5],["금액","text",6],["메모","text",7]]},
+          c:{title:"경비",tab:CT,last:"G",f:[["이름","text",1],["항공","text",2],["숙박","text",3],["기타","text",4],["메모","text",5]]}};
+let moEd=null;
+function openMoney(k,i){ const t=curTrip(); if(!t) return; const m=money[tidOf(t)]||{hotels:[],costs:[]}, list=k==="h"?m.hotels:m.costs, x=i===""?null:list[+i], D=MF[k];
+  moEd={k,x,t}; $("mo-title").textContent=(x?"":"새 ")+D.title; $("mo-del").classList.toggle("hide",!x);
+  $("mo-fields").innerHTML=D.f.map(([l,ty,c])=>`<label class="lab">${l}<input class="fld" data-c="${c}" type="${ty}" ${["항공","숙박","기타","금액"].includes(l)?'inputmode="numeric"':""} value="${esc(x?x.v[c]||"":"")}"></label>`).join("");
+  $("ov-money").classList.remove("hide"); }
+const closeMo=()=>$("ov-money").classList.add("hide");
+$("mo-close").onclick=closeMo; $("ov-money").addEventListener("click",e=>{ if(e.target===$("ov-money")) closeMo(); });
+$("mo-save").onclick=async()=>{ const E=moEd; if(!E) return; const D=MF[E.k], n=D.k==="c"?7:(E.k==="h"?9:7);
+  const row=Array(E.k==="h"?9:7).fill(""); row[0]=tidOf(E.t); $("mo-fields").querySelectorAll("[data-c]").forEach(el=>row[+el.dataset.c]=safe(el.value.trim())); row[row.length-1]=safe(who());
+  $("mo-save").disabled=true;
+  try{ if(E.x) await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${D.tab}'!A${E.x.r}:${D.last}${E.x.r}`,values:[row]});
+    else await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`'${D.tab}'!A:${D.last}`,values:[row]});
+    closeMo(); await loadMoney(E.t); toast("저장했어요"); }
+  catch(e){ toast("저장하지 못했어요 · "+why(e),true); }
+  $("mo-save").disabled=false; };
+$("mo-del").onclick=async()=>{ const E=moEd; if(!E||!E.x) return; const D=MF[E.k];
+  try{ await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${D.tab}'!A${E.x.r}:${D.last}${E.x.r}`,values:[Array(E.k==="h"?9:7).fill("")]}); closeMo(); await loadMoney(E.t); toast("삭제했어요"); }
+  catch(e){ toast("삭제하지 못했어요 · "+why(e),true); } };
+/* ---------- 일정표 이미지 → 공유 (Slack 등) ---------- */
+function tripImage(t,day){
+  const list=t.stops.filter(s=>s.d===day), W=1080, pad=64, c=document.createElement("canvas"), x=c.getContext("2d"), F='"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif';
+  const H=260+list.length*118+list.filter((s,i)=>i&&(s.mode||s.travel)).length*44+80; c.width=W; c.height=H;
+  x.fillStyle="#f4f3f0"; x.fillRect(0,0,W,H); x.fillStyle="#ff5b14"; x.fillRect(pad,pad+6,18,18);
+  const fit=(s,w)=>{ s=String(s||""); if(x.measureText(s).width<=w) return s; while(s.length&&x.measureText(s+"…").width>w) s=s.slice(0,-1); return s+"…"; };
+  x.fillStyle="#17181b"; x.font=`800 54px ${F}`; x.fillText(fit(t.title,W-pad*2-40),pad+34,pad+30);
+  x.font=`500 32px ${F}`; x.fillStyle="#6e7076"; x.fillText(dayLong(day)+` · 방문 ${list.filter(s=>!isExtra(s)).length}곳`,pad,pad+100);
+  let y=pad+150;
+  list.forEach((s,i)=>{
+    if(i&&(s.mode||s.travel)){ x.fillStyle="#dcdad5"; x.fillRect(pad+26,y,4,32); x.fillStyle="#6e7076"; x.font=`500 26px ${F}`; x.fillText([s.mode,s.travel?s.travel+"분":""].filter(Boolean).join(" "),pad+50,y+26); y+=44; }
+    x.fillStyle=isExtra(s)?"#e8e7e4":"#ffffff"; const r=20,h=104; x.beginPath(); x.roundRect?x.roundRect(pad,y,W-pad*2,h,r):x.rect(pad,y,W-pad*2,h); x.fill();
+    x.fillStyle=s.done?"#17181b":"#ff5b14"; x.font=`800 34px ${F}`; x.fillText(s.t||"--:--",pad+28,y+48);
+    x.fillStyle="#17181b"; x.font=`700 34px ${F}`; x.fillText(fit(s.name,W-pad*2-200),pad+160,y+48);
+    x.fillStyle="#6e7076"; x.font=`500 25px ${F}`; x.fillText(fit([s.fixed?"고정":"",s.stay?`체류 ${s.stay}분`:"",s.hours?`영업 ${s.hours}`:"",s.address].filter(Boolean).join(" · "),W-pad*2-200),pad+160,y+84);
+    y+=h+14; });
+  return c; }
+$("trip-img").onclick=async()=>{ const t=curTrip(); if(!t) return; const c=tripImage(t,tripDay);
+  const blob=await new Promise(r=>c.toBlob(r,"image/png")); if(!blob){ toast("이미지를 만들지 못했어요",true); return; }
+  const f=new File([blob],`${fileName(t.title)}_${tripDay}.png`,{type:"image/png"}), text=`${t.title} · ${dayLong(tripDay)}`;
+  if(navigator.canShare&&navigator.share&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f],text}); }catch(e){ if(e&&e.name!=="AbortError") toast("공유하지 못했어요",true); } return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast("일정표 이미지를 저장했어요"); };
 $("trip-days").onclick=e=>{ const b=e.target.closest("[data-day]"); if(!b) return; tripDay=b.dataset.day; tripSel=""; drawTrip(); };
 function stopOf(r){ const t=trips.find(x=>x.id===tripOpen); return t&&t.stops.find(s=>s.r===+r); }
 $("trip-out").addEventListener("click",async e=>{
   if(e.target.closest("#trip-add")){ openAdd(); return; }
   if(e.target.closest("#trip-fill")){ fillDay(); return; }
   if(e.target.closest("#trip-retime")){ retimeDay(); return; }
+  if(e.target.closest("#trip-opt")){ openOpt(); return; }
+  const mo=e.target.closest("[data-money]"); if(mo){ openMoney(mo.dataset.money,mo.dataset.i); return; }
   const ed=e.target.closest("[data-edit]"); if(ed){ openStop(ed.dataset.edit); return; }
   const sb=e.target.closest("[data-stop]"); if(sb){ const s=stopOf(sb.dataset.stop); if(s&&!isExtra(s)){ tripSel=String(s.r); drawTrip(); } else if(s) openStop(s.r); return; }
   const sh=e.target.closest("[data-shoot]"); if(sh){ const s=stopOf(sh.dataset.shoot); if(!s) return;
