@@ -10,5 +10,6 @@ window.FIELDLOG_CONFIG = {
   lensSheetId: "1M7hnFnq6iIvTcssPmXV14s1TxlEYO_IG-Vfc1ckwMbs",
   lensFolderId: "1sajWGTylcEWlHNctT6ktcuANlOWylMDg",
   domain: "gentlemonster.com",
-  relayUrl: "https://script.google.com/macros/s/AKfycby7clcO4vTbGQKncxrAm0tlni5trCABlUQKTzD3V6WH9-JHtk_vB3aZUmVbXPPReOJS/exec"
+    relayUrl: "https://script.google.com/macros/s/AKfycby7clcO4vTbGQKncxrAm0tlni5trCABlUQKTzD3V6WH9-JHtk_vB3aZUmVbXPPReOJS/exec",
+  mapsKey: "AIzaSyAcyAFYjcVInNUD8ntY1GmofnBqSwNqauk"
 };
