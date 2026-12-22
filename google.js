@@ -1,5 +1,5 @@
 /* 구글 로그인(OAuth 리디렉트)과 시트·드라이브 저장 */
-const CFG=Object.assign({clientId:"",sheetId:"",folderId:"",lensSheetId:"",lensFolderId:"",domain:"",relayUrl:""},window.FIELDLOG_CONFIG||{});
+const CFG=Object.assign({clientId:"",sheetId:"",folderId:"",lensSheetId:"",lensFolderId:"",domain:"",relayUrl:"",mapsKey:""},window.FIELDLOG_CONFIG||{});
 const SCOPES="openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive";
 const G={token:"",exp:0,email:""};
 (function(){ try{ const t=JSON.parse(localStorage.getItem("fl.tok")||"null"); if(t&&t.exp>Date.now()){ G.token=t.token; G.exp=t.exp; } G.email=localStorage.getItem("fl.email")||""; }catch(e){} })();
@@ -144,3 +144,26 @@ const RELAY_BRIDGE={
     }catch(e){ if(e&&e.code==="auth"&&window.onAuthLost) window.onAuthLost(e); throw e; }
   }
 };
+
+/* 구글 지도 장소 검색 (Places API New). config.js 에 mapsKey 가 있을 때만 켜짐 */
+if(CFG.mapsKey){
+  const PH="https://places.googleapis.com/v1/";
+  let sess="";
+  const newSess=()=>{ sess=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()); };
+  async function pcall(url,opts,mask){
+    const h=Object.assign({"X-Goog-Api-Key":CFG.mapsKey},mask?{"X-Goog-FieldMask":mask}:{},opts.body?{"Content-Type":"application/json"}:{});
+    const r=await tfetch(url,Object.assign({},opts,{headers:h}),15000);
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){ const m=(j.error&&j.error.message)||("HTTP "+r.status); throw {code:"maps",message:/referer|referrer/i.test(m)?"이 주소에서 쓸 수 없는 키예요":/quota|exhaust|limit/i.test(m)?"오늘 검색 한도를 다 썼어요":/API key|PERMISSION|disabled|not been used/i.test(m)?"지도 키 설정을 확인해 주세요":m}; }
+    return j; }
+  window.gPlaces={
+    async auto(q,loc){ if(!sess) newSess();
+      const body={input:q,languageCode:"ko",sessionToken:sess};
+      if(loc&&loc.lat) body.locationBias={circle:{center:{latitude:loc.lat,longitude:loc.lng},radius:50000}};
+      const j=await pcall(PH+"places:autocomplete",{method:"POST",body:JSON.stringify(body)});
+      return (j.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).slice(0,5).map(p=>({id:p.placeId,main:(p.structuredFormat&&p.structuredFormat.mainText&&p.structuredFormat.mainText.text)||(p.text&&p.text.text)||"",sub:(p.structuredFormat&&p.structuredFormat.secondaryText&&p.structuredFormat.secondaryText.text)||""})); },
+    async details(id){ const u=PH+"places/"+encodeURIComponent(id)+"?languageCode=ko"+(sess?"&sessionToken="+encodeURIComponent(sess):"");
+      const j=await pcall(u,{method:"GET"},"id,displayName,formattedAddress,googleMapsUri,location"); sess="";
+      return {name:(j.displayName&&j.displayName.text)||"",address:(j.formattedAddress||"").replace(/^대한민국\s*/,""),map:j.googleMapsUri||"",lat:j.location&&j.location.latitude,lng:j.location&&j.location.longitude}; }
+  };
+}

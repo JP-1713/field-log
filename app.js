@@ -254,7 +254,20 @@ function drawPicker(){
   const exact=all.find(p=>p.name===q);
   $("p-create").classList.toggle("hide",!q||!!exact); $("p-create").disabled=!q||!!exact; $("p-create").textContent=q?`'${q.slice(0,24)}' 이름으로 바로 정하기`:"";
   $("p-empty").classList.toggle("hide",!q||list.length>0);
+  gSuggest(q);
 }
+/* 구글 지도 장소 후보 (깃허브 앱에서 지도 키가 있을 때만) */
+let gT=0,gSeq=0;
+function gSuggest(q){ const box=$("p-gres"); clearTimeout(gT); const my=++gSeq;
+  if(!window.gPlaces||q.length<2){ box.innerHTML=""; return; }
+  gT=setTimeout(async()=>{ if(!box.innerHTML) box.innerHTML='<div class="gh">구글 지도 찾는 중…</div>';
+    try{ const r=await gPlaces.auto(q,window.flPos||null); if(my!==gSeq) return;
+      box.innerHTML='<div class="gh">구글 지도</div>'+(r.length?r.map(x=>`<button type="button" data-g="${esc(x.id)}"><b>${esc(x.main)}</b><span>${esc(x.sub||"")}</span></button>`).join(""):'<div class="gh">결과 없음</div>'); }
+    catch(e){ if(my===gSeq) box.innerHTML=`<div class="gh err">구글 지도 검색 안 됨 · ${esc((e&&e.message)||"")}</div>`; } },350); }
+$("p-gres").onclick=async e=>{ const b=e.target.closest("[data-g]"); if(!b) return; b.disabled=true;
+  try{ const d=await gPlaces.details(b.dataset.g); if(!d.name) throw {message:"이름이 없어요"};
+    $("p-name").value=d.name; $("p-addr").value=d.address; pickMap=d.map||""; drawNew(); $("p-use").click(); }
+  catch(err){ toast("장소 정보를 받지 못했어요"+(err&&err.message?": "+err.message:""),true); b.disabled=false; } };
 /* 새 장소: 이름·주소 칸, 구글 맵 찾기 링크, 지역·지도 링크 미리보기 */
 function drawNew(){
   const name=$("p-name").value.trim(), addr=$("p-addr").value.trim(), q=[name,addr].filter(Boolean).join(" ");
@@ -1011,7 +1024,7 @@ let NATIVE_CAM=IOS_DEV&&!window.ImageCapture;
 var watchId=null;
 function stopPos(){ if(watchId!=null&&navigator.geolocation){ navigator.geolocation.clearWatch(watchId); } watchId=null; watching=false; }
 function watchPos(){ if(watching||!navigator.geolocation) return; watching=true;
-  watchId=navigator.geolocation.watchPosition(p=>{ pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),t:Date.now()}; },()=>{},{enableHighAccuracy:false,maximumAge:60000,timeout:20000}); }
+  watchId=navigator.geolocation.watchPosition(p=>{ pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),t:Date.now()}; window.flPos=pos; },()=>{},{enableHighAccuracy:false,maximumAge:60000,timeout:20000}); }
 function posNow(){ return pos&&Date.now()-pos.t<180000?{lat:pos.lat,lng:pos.lng}:null; }
 const camView=()=>!$("v-cam").classList.contains("hide")?"ws":!$("v-lens").classList.contains("hide")?"lens":"";
 const vidOf=v=>v==="lens"?$("lvideo"):$("video");
