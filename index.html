@@ -403,6 +403,41 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .res .px:active{background:#f1efeb}
 #cursub,#lcursub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
 
+/* 출장 일정 */
+.tabs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tsec{font-size:12px;font-weight:700;color:var(--mute);padding:14px 2px 8px}
+.tcard{display:flex;flex-direction:column;gap:12px;width:100%;text-align:left;background:var(--card);border:0;border-radius:16px;padding:16px;box-shadow:0 1px 6px rgba(0,0,0,.06);color:var(--ink);font:inherit;margin-bottom:10px}
+.tcard .tt{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tcard .tt b{display:block;font-size:17px;letter-spacing:-.02em;line-height:1.3}.tcard .tt .when{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.tbadge{flex:none;font-size:12px;font-weight:700;color:#fff;background:var(--acc);border-radius:999px;padding:4px 10px}
+.tbar{display:block;height:6px;border-radius:99px;background:var(--soft);overflow:hidden}.tbar i{display:block;height:100%;background:var(--acc)}
+.tmeta{display:flex;color:var(--mute);justify-content:space-between;font-size:12px;color:var(--mute);margin-top:6px}
+.tnext{display:flex;gap:10px;align-items:center;background:var(--acctint);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.35}.tnext b{display:block;color:var(--ink)}.tnext span{color:var(--mute)}
+.trow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:0;border-radius:14px;padding:14px 16px;margin-bottom:8px;color:var(--ink);font:inherit}
+.trow .tx{flex:1;min-width:0}.trow b{display:block;font-size:15px;color:var(--ink)}.trow .tx{margin-top:0}.trow span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.trow.past{opacity:.86}
+.trtop{justify-content:flex-start;gap:4px;padding-left:6px}
+.trhead{display:flex;flex-direction:column;min-width:0}.trhead b{font-size:19px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trhead span{font-size:12px;color:var(--mute)}
+.trdays{display:flex;gap:8px;padding:0 15px 12px;overflow-x:auto;flex:none;scrollbar-width:none}.trdays::-webkit-scrollbar{display:none}
+.trdays button{flex:none;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;color:var(--ink)}
+.trdays button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.stp{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:0;border-radius:14px;padding:12px 14px;color:var(--ink);font:inherit}
+.stp .tx{flex:1;min-width:0}.stp b{display:block;font-size:15px;line-height:1.35}.stp .sub{display:block;font-size:12px;color:var(--mute);margin-top:1px}
+.dot{width:28px;height:28px;flex:none;border-radius:50%;border:2px solid var(--line);box-sizing:border-box;display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--mute)}
+.dot.ok{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.stp.extra{background:var(--soft)}.stp.extra .dot{border:0}
+.leg{display:flex;align-items:center;gap:8px;padding:5px 0 5px 27px;font-size:12px;color:var(--mute)}.leg i{width:2px;height:20px;background:var(--line);flex:none}
+.stp.cur{flex-direction:column;align-items:stretch;gap:12px;border-radius:16px;padding:14px;box-shadow:0 0 0 2px var(--acc),0 4px 14px rgba(255,91,20,.14)}
+.stp.cur .row1{display:flex;gap:12px;align-items:flex-start}.stp.cur .dot{border-color:var(--acc);color:var(--accink)}.stp.cur .dot.ok{background:var(--acc);border-color:var(--acc);color:#fff}
+.stp.cur .lab{font-size:12px;font-weight:700;color:var(--accink)}.stp.cur b{font-size:17px;letter-spacing:-.02em}.stp.cur .addr{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.twarn{display:flex;gap:8px;align-items:center;background:#fdecec;color:#b42318;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:700}
+.tmemo{background:var(--soft);border-radius:10px;padding:9px 12px;font-size:13px}
+.tacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tacts a,.tacts button{min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);text-decoration:none}
+.tacts .go{background:var(--acc);border-color:var(--acc);color:#fff}.tacts button:disabled{opacity:.5}
+.tacts .on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.tnote{font-size:12px;color:var(--mute);line-height:1.5;padding:14px 4px}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -577,8 +612,26 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div class="ascroll sellist"><div class="search hide" id="lsearchbox"><input id="lq" type="search" placeholder="장소, 메모 검색"></div><div id="lout"></div></div>
   </section>
 
+  <section class="view hide" id="v-trips">
+    <div class="top">
+      <button class="brand sw" type="button" data-home="1" aria-label="팀 바꾸기"><i></i>출장 일정<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true" style="margin-left:2px"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="tright"><button class="icon" id="trips-reload" type="button" aria-label="새로고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
+    </div>
+    <div class="ascroll" id="trips-out"></div>
+  </section>
+
+  <section class="view hide" id="v-trip">
+    <div class="top trtop">
+      <button class="icon" id="trip-back" type="button" aria-label="출장 목록"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="trhead"><b id="trip-title"></b><span id="trip-sum"></span></div>
+    </div>
+    <div class="trdays" id="trip-days" role="tablist" aria-label="날짜"></div>
+    <div class="ascroll" id="trip-out"></div>
+  </section>
+
   <nav class="tabs" id="tabs" role="tablist">
     <button role="tab" id="tab-cam" aria-selected="true" type="button"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>촬영</button>
+    <button role="tab" id="tab-trip" aria-selected="false" type="button"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>일정</button>
     <button role="tab" id="tab-arch" aria-selected="false" type="button"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><g id="archicon" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></g></svg>보관함</button>
   </nav>
 </div>
