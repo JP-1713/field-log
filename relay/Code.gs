@@ -14,7 +14,7 @@ const PASSCODE = "여기에-팀-비밀번호";
 
 /* 이 스크립트가 손댈 수 있는 시트·폴더·탭만 허용 */
 const SHEETS = {
-  "1-dNuUs73ECRwUdg30zS-ysVYlN_h6Col-D0D59p5628": ["기록", "매장", "출장", "출장 숙소", "출장 경비"],   // 홀세일 답사·출장
+  "1-dNuUs73ECRwUdg30zS-ysVYlN_h6Col-D0D59p5628": ["기록", "매장", "출장", "출장 계획", "출장 숙소", "출장 경비"],   // 홀세일 답사·출장
   "1M7hnFnq6iIvTcssPmXV14s1TxlEYO_IG-Vfc1ckwMbs": ["사진", "장소"]    // 렌즈 오퍼레이션
 };
 const FOLDERS = [

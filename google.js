@@ -163,6 +163,7 @@ if(CFG.mapsKey){
       const j=await pcall(PH+"places:autocomplete",{method:"POST",body:JSON.stringify(body)});
       return (j.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).slice(0,5).map(p=>({id:p.placeId,main:(p.structuredFormat&&p.structuredFormat.mainText&&p.structuredFormat.mainText.text)||(p.text&&p.text.text)||"",sub:(p.structuredFormat&&p.structuredFormat.secondaryText&&p.structuredFormat.secondaryText.text)||""})); },
     async find(q){ const j=await pcall(PH+"places:searchText",{method:"POST",body:JSON.stringify({textQuery:q,languageCode:"ko",pageSize:1})},"places.id"); return ((j.places||[])[0]||{}).id||""; },
+    async periods(id){ const j=await pcall(PH+"places/"+encodeURIComponent(id),{method:"GET"},"id,regularOpeningHours"); return (j.regularOpeningHours&&j.regularOpeningHours.periods)||null; },
     async hours(id,dow){ const j=await pcall(PH+"places/"+encodeURIComponent(id),{method:"GET"},"id,regularOpeningHours");
       const oh=j.regularOpeningHours; if(!oh||!oh.periods) return "";
       if(oh.periods.length===1&&!oh.periods[0].close) return "24시간";
@@ -188,12 +189,15 @@ if(CFG.mapsKey){
       const d=((j.routes||[])[0]||{}).duration; if(!d) return 0; return Math.max(1,Math.round(parseInt(d,10)/60)); },
     /* 여러 곳 사이 이동시간 표 (분). 못 구한 칸은 null */
     async matrix(pts,mode){
-      const wp=x=>({waypoint:x.id?{placeId:x.id}:{address:x.q}});
-      const body={origins:pts.map(wp),destinations:pts.map(wp),travelMode:RM[mode]||"DRIVE"};
-      const r=await tfetch("https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix",{method:"POST",headers:{"X-Goog-Api-Key":CFG.mapsKey,"X-Goog-FieldMask":"originIndex,destinationIndex,duration,condition","Content-Type":"application/json"},body:JSON.stringify(body)},30000);
-      const j=await r.json().catch(()=>null);
-      if(!r.ok){ const m=(j&&j.error&&j.error.message)||("HTTP "+r.status); throw {code:"maps",message:/not been used|disabled|PERMISSION|blocked/i.test(m)?"키에 Routes API가 허용돼 있는지 확인해 주세요":m}; }
-      const M=pts.map(()=>pts.map(()=>null)); (Array.isArray(j)?j:[]).forEach(e=>{ if(e.duration&&e.condition!=="ROUTE_NOT_FOUND") M[e.originIndex||0][e.destinationIndex||0]=Math.max(0,Math.round(parseInt(e.duration,10)/60)); });
+      const wp=x=>({waypoint:x.id?{placeId:x.id}:{address:x.q}}), tm=RM[mode]||"DRIVE", n=pts.length;
+      const M=pts.map(()=>pts.map(()=>null)), per=Math.max(1,Math.floor((tm==="TRANSIT"?100:625)/n));
+      for(let o=0;o<n;o+=per){
+        const body={origins:pts.slice(o,o+per).map(wp),destinations:pts.map(wp),travelMode:tm};
+        const r=await tfetch("https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix",{method:"POST",headers:{"X-Goog-Api-Key":CFG.mapsKey,"X-Goog-FieldMask":"originIndex,destinationIndex,duration,condition","Content-Type":"application/json"},body:JSON.stringify(body)},40000);
+        const j=await r.json().catch(()=>null);
+        if(!r.ok){ const m=(j&&j.error&&j.error.message)||("HTTP "+r.status); throw {code:"maps",message:/not been used|disabled|PERMISSION|blocked/i.test(m)?"키에 Routes API가 허용돼 있는지 확인해 주세요":m}; }
+        (Array.isArray(j)?j:[]).forEach(e=>{ if(e.duration&&e.condition!=="ROUTE_NOT_FOUND") M[o+(e.originIndex||0)][e.destinationIndex||0]=Math.max(0,Math.round(parseInt(e.duration,10)/60)); });
+      }
       pts.forEach((_,i)=>M[i][i]=0); return M; }
   };
 }

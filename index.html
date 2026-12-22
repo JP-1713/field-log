@@ -465,6 +465,20 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .mrow b{display:block}.mrow small{display:block;font-size:12px;color:var(--mute);margin-top:2px}.mrow .amt{flex:none;font-variant-numeric:tabular-nums;font-weight:700}
 .mtot{display:flex;justify-content:space-between;padding:10px 14px;font-size:14px;font-weight:800;border-top:2px solid var(--ink);margin-top:4px}
 
+.tneed{flex:none;font-size:12px;font-weight:700;color:var(--accink);background:var(--acctint);border-radius:999px;padding:5px 10px}
+.trow.need{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.pcard{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;display:grid;gap:12px}
+.pcard h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center}.pcard h3 small{font-size:12px;color:var(--mute);font-weight:500}
+.pst{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--soft)}.pst:first-of-type{border-top:0}
+.pst input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);flex:none}.pst .tx{flex:1;min-width:0;font-size:14px}.pst .tx small{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pst select{flex:none;min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:14px;padding:0 6px}
+.seg2{grid-template-columns:repeat(2,minmax(0,1fr))}.seg2 button{min-height:42px;font-size:14px}
+.hp{display:grid;gap:6px}.hpday{display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--soft)}.hpday b{font-size:13px}
+.rule{display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap}.rule input[type=number]{width:70px;min-height:40px;border:1px solid var(--line);border-radius:9px;padding:0 8px;font-size:16px}
+.rule select{min-height:40px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:15px;padding:0 6px}
+.pday{margin-top:6px}.pday h4{margin:10px 0 6px;font-size:14px}
+.pwarn{background:#fdecec;color:#b42318;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700}
+
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1e1f22}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}
 .flash.go{animation:fl .28s ease-out}
@@ -657,6 +671,14 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div class="ascroll" id="trip-out"></div>
   </section>
 
+  <section class="view hide" id="v-plan">
+    <div class="top trtop">
+      <button class="icon" id="plan-back" type="button" aria-label="출장 목록"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="trhead"><b>계획 만들기</b><span id="plan-title"></span></div>
+    </div>
+    <div class="ascroll" id="plan-out"></div>
+  </section>
+
   <nav class="tabs" id="tabs" role="tablist">
     <button role="tab" id="tab-cam" aria-selected="true" type="button"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>촬영</button>
     <button role="tab" id="tab-trip" aria-selected="false" type="button"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>일정</button>
@@ -684,7 +706,7 @@ button,.vf,.ostrip{-webkit-user-select:none;user-select:none;-webkit-touch-callo
     <div class="grab"></div>
     <div class="shh"><h2 id="op-title">순서 계산</h2><button class="xb" id="op-close" type="button" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="shbody">
-      <div class="g2"><label class="lab">이동수단<select class="fld" id="op-mode"><option>택시</option><option>대중교통</option><option>자차</option><option>도보</option></select></label><label class="lab">이동 여유<select class="fld" id="op-buf"><option value="0">없음</option><option value="5" selected>5분</option><option value="10">10분</option><option value="15">15분</option></select></label></div>
+      <div class="g2"><label class="lab">이동수단<select class="fld" id="op-mode"><option value="규칙">이동 규칙대로</option><option>택시</option><option>대중교통</option><option>자차</option><option>도보</option></select></label><label class="lab">이동 여유<select class="fld" id="op-buf"><option value="0">없음</option><option value="5" selected>5분</option><option value="10">10분</option><option value="15">15분</option></select></label></div>
       <label class="chkrow"><span>점심 넣기 (11:30–13:30 사이 45분)</span><input type="checkbox" id="op-lunch" checked></label>
       <label class="chkrow"><span>마지막에 숙소 복귀</span><input type="checkbox" id="op-back" checked></label>
       <button class="primary" id="op-run" type="button">구글로 계산</button>
