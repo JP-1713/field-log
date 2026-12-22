@@ -36,7 +36,7 @@ let curBy={ws:ls.get("fl.cur",null),lens:ls.get("fl.lcur",null)},placesBy={ws:ls
 const isL=()=>mode==="lens", mk=()=>isL()?"lens":"ws";
 curBy.ws=fixPlace(curBy.ws); curBy.lens=fixPlace(curBy.lens); placesBy.ws=placesBy.ws.map(fixPlace); placesBy.lens=placesBy.lens.map(fixPlace);
 let cur=curBy[mk()],localPlaces=placesBy[mk()];
-function useMode(m){ mode=m; ls.set("fl.mode",m); cur=curBy[mk()]; localPlaces=placesBy[mk()]; }
+function useMode(m){ const ch=m!==mode; mode=m; ls.set("fl.mode",m); cur=curBy[mk()]; localPlaces=placesBy[mk()]; if(ch) try{ tripsReset(); }catch(e){} }
 let zone=ls.get("fl.zone",ZONES[1]),filter="all"; if(!ZONES.includes(zone)) zone=ZONES[1];
 let drafts=[],sel=null,queue=[],idbOk=true,pumping=false,retryTimer=null,retryDelay=30000,progress="";
 let sv=null,lastShot=null,editing=false;
@@ -105,7 +105,7 @@ function show(t){
   for(const v of["home","cam","arch","store","lens","larch","trips","trip","plan"]) $("v-"+v).classList.toggle("hide",t!==v);
   $("tabs").classList.toggle("hide",t==="store"||t==="home");
   const isArch=t==="arch"||t==="larch", isTrip=t==="trips"||t==="trip"||t==="plan";
-  $("tab-trip").classList.toggle("hide",mode==="lens"); $("tabs").classList.toggle("three",mode!=="lens");
+  $("tab-trip").classList.remove("hide"); $("tabs").classList.add("three");
   $("tab-cam").setAttribute("aria-selected",!isArch&&!isTrip); $("tab-arch").setAttribute("aria-selected",isArch); $("tab-trip").setAttribute("aria-selected",isTrip);
   if(t==="trips"){ drawTrips(); if(mcp&&Date.now()-tripsAt>60000) loadTrips(); }
   if(t==="trip"){ drawTrip(); const tt=trips.find(x=>x.id===tripOpen); if(tt&&mcp) loadMoney(tt); }
@@ -1007,7 +1007,8 @@ drawCfg(); drawCam(); render(); drawQueue(); restore(); show(mode==="lens"?"lens
    A 출장 · B 날짜 · C 시간 · D 순서 · E 장소 이름 · F 주소 · G 지도 링크 · H 구분 · I 매장ID · J 완료 · K 출장ID · L 수정일시
    M 체류(분) · N 고정 · O 영업시간 · P 이동수단 · Q 이동시간(분) · R 이동시간 출처 · S 메모 · T 구글 장소ID · U 수정자 */
 const TT="출장";
-let trips=ls.get("fl.trips",[]), tripsAt=0, tripsErr="", tripsLoading=false, tripOpen=ls.get("fl.tripOpen",""), tripDay="", tripSel="";
+const tk=k=>"fl."+k+"."+mk(), tsh=()=>isL()?cfg.lensSheet:cfg.sheet;
+let trips=ls.get(tk("trips"),mk()==="ws"?ls.get("fl.trips",[]):[]), tripsAt=0, tripsErr="", tripsLoading=false, tripOpen=ls.get(tk("tripOpen"),mk()==="ws"?ls.get("fl.tripOpen",""):""), tripDay="", tripSel="";
 const todayS=()=>stamp(new Date()).slice(0,10);
 const dayLab=d=>{ const x=new Date(d+"T00:00"); return isNaN(x)?(d||"날짜 미정"):`${x.getMonth()+1}/${x.getDate()} (${"일월화수목금토"[x.getDay()]})`; };
 const dayLong=d=>{ const x=new Date(d+"T00:00"); return isNaN(x)?(d||"날짜 미정"):`${x.getMonth()+1}월 ${x.getDate()}일 (${"일월화수목금토"[x.getDay()]})`; };
@@ -1018,8 +1019,8 @@ const TP="출장 계획";
 async function loadTrips(){
   if(!mcp||tripsLoading) return; tripsLoading=true; if(!trips.length) drawTrips();
   try{
-    const [v,p]=await Promise.all([call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`${TT}!A2:M`},true).then(vals),
-      call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`'${TP}'!A2:U`},true).then(vals).catch(e=>{ if(e&&/forbidden|notfound/.test(e.code||"")) throw e; return []; })]);
+    const [v,p]=await Promise.all([call("Google Sheets","get_values",{spreadsheetId:tsh(),range:`${TT}!A2:M`},true).then(vals),
+      call("Google Sheets","get_values",{spreadsheetId:tsh(),range:`'${TP}'!A2:U`},true).then(vals).catch(e=>{ if(e&&/forbidden|notfound/.test(e.code||"")) throw e; return []; })]);
     const m=new Map(), get=(id,title)=>{ if(!m.has(id)) m.set(id,{id,title,src:[],stops:[]}); const t=m.get(id); if(!t.title) t.title=title; return t; };
     v.forEach((c,i)=>{ const title=(c[0]||"").trim(), name=(c[4]||"").trim(); if(!title||!name||c[7]==="숙소"||c[7]==="식사") return; const id=(c[10]||"").trim()||title;
       get(id,title).src.push({r:i+2,d:(c[1]||"").trim(),t:(c[2]||"").trim(),no:parseInt(c[3],10)||0,name,address:(c[5]||"").trim(),map:httpsOnly(c[6]),kind:(c[7]||"").trim(),sid:(c[8]||"").trim(),done:!!(c[9]||"").trim(),region:(c[12]||"").trim()}); });
@@ -1027,7 +1028,7 @@ async function loadTrips(){
       get(id,(c[1]||"").trim()).stops.push({r:i+2,k:id,d:(c[2]||"").trim(),t:(c[3]||"").trim(),no:parseFloat(c[4])||0,name,address:(c[6]||"").trim(),map:httpsOnly(c[7]),kind:(c[8]||"").trim(),sid:(c[9]||"").trim(),done:!!(c[10]||"").trim(),
         stay:parseInt(c[11],10)||0,fixed:/^(y|yes|o|고정|1|true)$/i.test((c[12]||"").trim()),hours:(c[13]||"").trim(),mode:(c[14]||"").trim(),travel:parseInt(c[15],10)||0,src:(c[16]||"").trim(),memo:(c[17]||"").trim(),pid:(c[18]||"").trim()}); });
     trips=[...m.values()]; trips.forEach(t=>{ t.stops.sort(byPlan); t.src.sort((a,b)=>a.d.localeCompare(b.d)||a.no-b.no); });
-    tripsAt=Date.now(); tripsErr=""; ls.set("fl.trips",trips);
+    tripsAt=Date.now(); tripsErr=""; ls.set(tk("trips"),trips);
   }catch(e){ tripsErr=why(e); }
   tripsLoading=false;
   if(!$("v-trips").classList.contains("hide")) drawTrips();
@@ -1037,9 +1038,9 @@ const byPlan=(a,b)=>a.d.localeCompare(b.d)||a.no-b.no||a.t.localeCompare(b.t)||a
 const planned=t=>t.stops.length>0;
 function planRow(s,t){ return [t.id,safe(t.title||""),s.d||"",s.t||"",String(s.no||""),safe(s.name),safe(s.address||""),s.map||"",s.kind||"",s.sid||"",s.done?"완료":"",s.stay?String(s.stay):"",s.fixed?"Y":"",safe(s.hours||""),s.mode||"",s.travel?String(s.travel):"",s.src||"",safe(s.memo||""),s.pid||"",safe(who()),stamp(new Date())]; }
 const tripOfStop=s=>trips.find(t=>t.stops.includes(s))||curTrip();
-async function putRow(s){ await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${TP}'!A${s.r}:U${s.r}`,values:[planRow(s,tripOfStop(s))]}); }
-async function clearRow(r){ await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${TP}'!A${r}:U${r}`,values:[Array(21).fill("")]}); }
-async function addRows(t,list){ if(list.length) await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`'${TP}'!A:U`,values:list.map(x=>planRow(x,t))}); }
+async function putRow(s){ await call("Google Sheets","update_values",{spreadsheetId:tsh(),range:`'${TP}'!A${s.r}:U${s.r}`,values:[planRow(s,tripOfStop(s))]}); }
+async function clearRow(r){ await call("Google Sheets","update_values",{spreadsheetId:tsh(),range:`'${TP}'!A${r}:U${r}`,values:[Array(21).fill("")]}); }
+async function addRows(t,list){ if(list.length) await call("Google Sheets","append_values",{spreadsheetId:tsh(),range:`'${TP}'!A:U`,values:list.map(x=>planRow(x,t))}); }
 const spanOf=t=>{ const ds=(planned(t)?t.stops:t.src).map(s=>s.d).filter(Boolean).sort(); return [ds[0]||"",ds[ds.length-1]||""]; };
 function tripState(t){ const [a,b]=spanOf(t), now=todayS(); return !a?"up":b<now?"past":a>now?"up":"now"; }
 const realStops=t=>planned(t)?t.stops.filter(s=>!isExtra(s)):t.src;
@@ -1066,9 +1067,9 @@ function drawTrips(){
   box.innerHTML=[["need","받아온 출장 · 계획 필요"],["now","진행 중"],["up","다가오는 출장"],["past","지난 출장"]].filter(([k])=>by[k].length).map(([k,l])=>`<div class="tsec">${l}</div>`+by[k].map(tripCard).join("")).join("")+(tripsErr?`<p class="tnote">새로 불러오지 못했어요 · ${esc(tripsErr)}</p>`:"");
 }
 $("trips-out").onclick=e=>{ const b=e.target.closest("[data-trip]"); if(!b) return; const t=trips.find(x=>x.id===b.dataset.trip); if(!t) return;
-  if(!planned(t)){ openPlanner(t); return; } tripOpen=t.id; ls.set("fl.tripOpen",tripOpen); tripDay=""; tripSel=""; show("trip"); };
+  if(!planned(t)){ openPlanner(t); return; } tripOpen=t.id; ls.set(tk("tripOpen"),tripOpen); tripDay=""; tripSel=""; show("trip"); };
 $("trips-reload").onclick=()=>{ tripsAt=0; loadTrips(); };
-$("trip-back").onclick=()=>{ tripOpen=""; ls.set("fl.tripOpen",""); show("trips"); };
+$("trip-back").onclick=()=>{ tripOpen=""; ls.set(tk("tripOpen"),""); show("trips"); };
 function curOf(list){ return list.find(s=>!isExtra(s)&&!s.done); }
 function drawTrip(){
   const t=trips.find(x=>x.id===tripOpen); if(!t){ show("trips"); return; }
@@ -1142,7 +1143,7 @@ async function fillDay(){
   }catch(e){ err=e.message||why(e); }
   fillBusy="저장 중…"; drawTrip();
   for(const s of changed){ try{ await putRow(s); }catch(e){ err=why(e); } }
-  fillBusy=""; ls.set("fl.trips",trips); drawTrip();
+  fillBusy=""; ls.set(tk("trips"),trips); drawTrip();
   toast(err?`일부를 채우지 못했어요 · ${err}`:`구글로 ${changed.size}곳을 채웠어요`,!!err);
 }
 async function retimeDay(){
@@ -1153,7 +1154,7 @@ async function retimeDay(){
   drawTrip();
   try{ for(const s of todo) await putRow(s); toast(`${todo.length}곳 시간을 맞췄어요`); }
   catch(e){ toast("시간을 저장하지 못했어요 · "+why(e),true); }
-  ls.set("fl.trips",trips);
+  ls.set(tk("trips"),trips);
 }
 /* 방문지 수정 */
 const STAYS=[0,10,15,20,30,40,45,60,90,120,180];
@@ -1185,7 +1186,7 @@ $("st-save").onclick=async()=>{ const s=edS; if(!s) return;
   if(tv!==s.travel) s.src=$("st-travel").dataset.g?"구글":"직접";
   Object.assign(s,{t,stay:+$("st-stay").value||0,fixed:$("st-fixed").checked,mode:edMode,travel:tv,hours:$("st-hours").value.trim(),memo:$("st-memo").value.trim()});
   closeStop(); drawTrip();
-  try{ await putRow(s); ls.set("fl.trips",trips); toast("저장했어요"); }catch(e){ toast("저장하지 못했어요 · "+why(e),true); } };
+  try{ await putRow(s); ls.set(tk("trips"),trips); toast("저장했어요"); }catch(e){ toast("저장하지 못했어요 · "+why(e),true); } };
 async function moveStop(dir){ const s=edS, list=dayList(), i=list.indexOf(s), o=list[i+dir]; if(!s||!o) return;
   [s.no,o.no]=[o.no,s.no]; if(!s.fixed&&!o.fixed) [s.t,o.t]=[o.t,s.t]; else { const f=s.fixed?o:s; f.t=""; }
   const t=curTrip(); t.stops.sort((a,b)=>a.d.localeCompare(b.d)||a.no-b.no||a.r-b.r);
@@ -1195,11 +1196,11 @@ async function moveStop(dir){ const s=edS, list=dayList(), i=list.indexOf(s), o=
   try{ for(const x of new Set([s,o,...stale])) await putRow(x);
     toast(window.gRoutes?"순서를 바꿨어요 · 구글로 시간 채우기로 이동시간을 다시 계산하세요":"순서를 바꿨어요"); }
   catch(e){ toast("순서를 저장하지 못했어요 · "+why(e),true); }
-  ls.set("fl.trips",trips); }
+  ls.set(tk("trips"),trips); }
 $("st-up").onclick=()=>moveStop(-1); $("st-down").onclick=()=>moveStop(1);
 $("st-del").onclick=async()=>{ const s=edS; if(!s) return; const t=curTrip();
   closeStop(); t.stops=t.stops.filter(x=>x!==s); drawTrip();
-  try{ await clearRow(s.r); ls.set("fl.trips",trips); toast(`${s.name} 일정에서 뺐어요`); }
+  try{ await clearRow(s.r); ls.set(tk("trips"),trips); toast(`${s.name} 일정에서 뺐어요`); }
   catch(e){ t.stops.push(s); t.stops.sort((a,b)=>a.d.localeCompare(b.d)||a.no-b.no||a.r-b.r); drawTrip(); toast("빼지 못했어요 · "+why(e),true); } };
 /* 방문지 추가: 구글 검색 또는 직접 입력, 그 날짜 맨 뒤 */
 let adPick=null, adT=0, adSeq=0;
@@ -1335,8 +1336,8 @@ $("nt-save").onclick=async()=>{ const name=$("nt-name").value.trim(); let a=$("n
   const T={id,title:name}, rows=days.map((d,k)=>({d,t:st,no:k*100,name:h.name,address:h.address,map:h.map,kind:"숙소",memo:"출발",pid:h.pid}));
   $("nt-save").disabled=true;
   try{ await addRows(T,rows); ls.set("fl.rules."+id,{car:mode==="자차"?"자차":"택시",transit:mode!=="자차"});
-    if(h.name&&h.name!=="숙소") call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`'${HT}'!A:I`,values:[[id,safe(h.name),safe(h.address),a,b,"","","",safe(who())]]}).catch(()=>{});
-    closeNt(); tripsAt=0; await loadTrips(); tripOpen=id; ls.set("fl.tripOpen",id); tripDay=""; show("trip"); toast(`${name} 만들었어요 · + 방문지 추가로 장소를 넣으세요`); }
+    if(h.name&&h.name!=="숙소") call("Google Sheets","append_values",{spreadsheetId:tsh(),range:`'${HT}'!A:I`,values:[[id,safe(h.name),safe(h.address),a,b,"","","",safe(who())]]}).catch(()=>{});
+    closeNt(); tripsAt=0; await loadTrips(); tripOpen=id; ls.set(tk("tripOpen"),id); tripDay=""; show("trip"); toast(`${name} 만들었어요 · + 방문지 추가로 장소를 넣으세요`); }
   catch(e){ $("nt-save").disabled=false; toast("만들지 못했어요 · "+why(e),true); } };
 /* ---------- 받아온 목록으로 계획 만들기 ---------- */
 let PL=null;
@@ -1447,19 +1448,19 @@ async function savePlan(){ const P=PL.res, t=PL.t, R=PL.R; if(!P) return; const 
         else if(r.back&&h) rows.push({d:D.d,t:thm(r.t),no:no++,name:h.name,address:h.address,map:h.map,kind:"숙소",mode:md,travel:r.travel,src:"구글",memo:"숙소 복귀",pid:h.pid}); }); });
     const old=t.stops.map(s=>s.r).sort((a,b)=>a-b), T={id:t.id,title:t.title}, put=[], add=[];
     rows.forEach((x,k)=>{ if(k<old.length) put.push([old[k],x]); else add.push(x); });
-    for(const [r,x] of put) await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${TP}'!A${r}:U${r}`,values:[planRow(x,T)]});
+    for(const [r,x] of put) await call("Google Sheets","update_values",{spreadsheetId:tsh(),range:`'${TP}'!A${r}:U${r}`,values:[planRow(x,T)]});
     for(const r of old.slice(rows.length)) await clearRow(r);
     await addRows(T,add);
     const hs=[...new Set(P.days.map(D=>D.h).filter(h=>h&&h.name))];
-    if(hs.length) call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`'${HT}'!A:I`,values:hs.map(h=>{ const ds=P.days.filter(D=>D.h===h).map(D=>D.d); return [t.id,safe(h.name),safe(h.address||""),ds[0],ds[ds.length-1],"","","",safe(who())]; })}).catch(()=>{});
-    toast("계획을 저장했어요"); tripsAt=0; await loadTrips(); tripOpen=t.id; ls.set("fl.tripOpen",t.id); tripDay=""; tripSel=""; PL=null; show("trip");
+    if(hs.length) call("Google Sheets","append_values",{spreadsheetId:tsh(),range:`'${HT}'!A:I`,values:hs.map(h=>{ const ds=P.days.filter(D=>D.h===h).map(D=>D.d); return [t.id,safe(h.name),safe(h.address||""),ds[0],ds[ds.length-1],"","","",safe(who())]; })}).catch(()=>{});
+    toast("계획을 저장했어요"); tripsAt=0; await loadTrips(); tripOpen=t.id; ls.set(tk("tripOpen"),t.id); tripDay=""; tripSel=""; PL=null; show("trip");
   }catch(e){ btn.disabled=false; btn.textContent="이 계획으로 저장"; toast("저장하지 못했어요 · "+why(e),true); } }
 /* ---------- 숙소 · 경비 ---------- */
 const HT="출장 숙소", CT="출장 경비";
 let money={};
 const tidOf=t=>t.id;
 async function loadMoney(t){ const id=tidOf(t);
-  try{ const [h,c]=await Promise.all([call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`'${HT}'!A2:I`},true).then(vals),call("Google Sheets","get_values",{spreadsheetId:cfg.sheet,range:`'${CT}'!A2:G`},true).then(vals)]);
+  try{ const [h,c]=await Promise.all([call("Google Sheets","get_values",{spreadsheetId:tsh(),range:`'${HT}'!A2:I`},true).then(vals),call("Google Sheets","get_values",{spreadsheetId:tsh(),range:`'${CT}'!A2:G`},true).then(vals)]);
     money[id]={hotels:h.map((x,i)=>({r:i+2,v:x})).filter(x=>(x.v[0]||"")===id),costs:c.map((x,i)=>({r:i+2,v:x})).filter(x=>(x.v[0]||"")===id),err:""}; }
   catch(e){ money[id]={hotels:[],costs:[],err:why(e)}; }
   if(!$("v-trip").classList.contains("hide")&&tripOpen===t.id) drawTrip(); }
@@ -1484,13 +1485,13 @@ $("mo-close").onclick=closeMo; $("ov-money").addEventListener("click",e=>{ if(e.
 $("mo-save").onclick=async()=>{ const E=moEd; if(!E) return; const D=MF[E.k], n=D.k==="c"?7:(E.k==="h"?9:7);
   const row=Array(E.k==="h"?9:7).fill(""); row[0]=tidOf(E.t); $("mo-fields").querySelectorAll("[data-c]").forEach(el=>row[+el.dataset.c]=safe(el.value.trim())); row[row.length-1]=safe(who());
   $("mo-save").disabled=true;
-  try{ if(E.x) await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${D.tab}'!A${E.x.r}:${D.last}${E.x.r}`,values:[row]});
-    else await call("Google Sheets","append_values",{spreadsheetId:cfg.sheet,range:`'${D.tab}'!A:${D.last}`,values:[row]});
+  try{ if(E.x) await call("Google Sheets","update_values",{spreadsheetId:tsh(),range:`'${D.tab}'!A${E.x.r}:${D.last}${E.x.r}`,values:[row]});
+    else await call("Google Sheets","append_values",{spreadsheetId:tsh(),range:`'${D.tab}'!A:${D.last}`,values:[row]});
     closeMo(); await loadMoney(E.t); toast("저장했어요"); }
   catch(e){ toast("저장하지 못했어요 · "+why(e),true); }
   $("mo-save").disabled=false; };
 $("mo-del").onclick=async()=>{ const E=moEd; if(!E||!E.x) return; const D=MF[E.k];
-  try{ await call("Google Sheets","update_values",{spreadsheetId:cfg.sheet,range:`'${D.tab}'!A${E.x.r}:${D.last}${E.x.r}`,values:[Array(E.k==="h"?9:7).fill("")]}); closeMo(); await loadMoney(E.t); toast("삭제했어요"); }
+  try{ await call("Google Sheets","update_values",{spreadsheetId:tsh(),range:`'${D.tab}'!A${E.x.r}:${D.last}${E.x.r}`,values:[Array(E.k==="h"?9:7).fill("")]}); closeMo(); await loadMoney(E.t); toast("삭제했어요"); }
   catch(e){ toast("삭제하지 못했어요 · "+why(e),true); } };
 /* ---------- 일정표 이미지 → 공유 (Slack 등) ---------- */
 function tripImage(t,day){
@@ -1526,15 +1527,16 @@ $("trip-out").addEventListener("click",async e=>{
   const ed=e.target.closest("[data-edit]"); if(ed){ openStop(ed.dataset.edit); return; }
   const sb=e.target.closest("[data-stop]"); if(sb){ const s=stopOf(sb.dataset.stop); if(s&&!isExtra(s)){ tripSel=String(s.r); drawTrip(); } else if(s) openStop(s.r); return; }
   const sh=e.target.closest("[data-shoot]"); if(sh){ const s=stopOf(sh.dataset.shoot); if(!s) return;
-    setCur({name:s.name,address:s.address,map:s.map||mapSearch(s.name,s.address)}); show("cam"); toast(`${s.name} 촬영`); return; }
+    setCur({name:s.name,address:s.address,map:s.map||mapSearch(s.name,s.address)}); show(isL()?"lens":"cam"); toast(`${s.name} 촬영`); return; }
   const db=e.target.closest("[data-done]"); if(db){ const s=stopOf(db.dataset.done); if(!s) return; const t=trips.find(x=>x.id===tripOpen);
     const v=!s.done; s.done=v; db.disabled=true; drawTrip();
     try{ await putRow(s);
-      ls.set("fl.trips",trips); if(v){ const nx=curOf(t.stops.filter(x=>x.d===tripDay)); tripSel=nx?String(nx.r):""; toast(`${s.name} 완료`); } }
+      ls.set(tk("trips"),trips); if(v){ const nx=curOf(t.stops.filter(x=>x.d===tripDay)); tripSel=nx?String(nx.r):""; toast(`${s.name} 완료`); } }
     catch(err){ s.done=!v; toast("완료 표시를 저장하지 못했어요 · "+why(err),true); }
     drawTrip(); }
 });
 
+function tripsReset(){ trips=ls.get(tk("trips"),[]); tripOpen=ls.get(tk("tripOpen"),""); tripsAt=0; tripsErr=""; tripDay=""; tripSel=""; if(typeof PL!=="undefined") PL=null; }
 
 
 /* ---------- 깃허브 전용: 로그인 (구글 계정 또는 팀 비밀번호) ---------- */
