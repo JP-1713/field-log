@@ -136,6 +136,12 @@ function pending(L=isL()){ return queue.filter(b=>(b.mode==="lens")===L).flatMap
 const gone=new Set(), goneP=new Set(), pk=(L,n)=>(L?"l:":"w:")+n;
 const rowsOf=(L=isL())=>(L?lensRows:rows).filter(x=>!gone.has(x.id)&&!goneP.has(pk(L,x.name))), tabOf=(L=isL())=>L?lensTab:storeTab;
 function photosOf(name,L=isL()){ return [...pending(L),...rowsOf(L)].filter(p=>p.name===name).sort((a,b)=>b.when.localeCompare(a.when)); }
+/* 장소 정하기 목록에서 뺀 장소 (기록·사진은 그대로) */
+let pHide=new Set(ls.get("fl.phide",[]));
+const hideKey=n=>(isL()?"L:":"W:")+n;
+const pickList=()=>places().filter(p=>!pHide.has(hideKey(p.name))||(cur&&cur.name===p.name));
+function hidePlace(name){ pHide.add(hideKey(name)); ls.set("fl.phide",[...pHide]);
+  localPlaces=localPlaces.filter(x=>x.name!==name); placesBy[mk()]=localPlaces; ls.set(isL()?"fl.lplaces":"fl.places",localPlaces); }
 function places(){
   const m=new Map();
   const add=(p,when)=>{ if(!p||!p.name) return; const o=m.get(p.name)||{name:p.name,address:"",map:"",n:0,last:""};
@@ -144,6 +150,7 @@ function places(){
   return [...m.values()].sort((a,b)=>(b.last||"").localeCompare(a.last||""));
 }
 function setCur(p){ cur={name:p.name.trim(),address:(p.address||"").trim(),map:httpsOnly(p.map)}; curBy[mk()]=cur; ls.set(isL()?"fl.lcur":"fl.cur",cur);
+  if(pHide.delete(hideKey(cur.name))) ls.set("fl.phide",[...pHide]);
   if(!localPlaces.some(x=>x.name===cur.name)){ localPlaces=[cur,...localPlaces].slice(0,40); placesBy[mk()]=localPlaces; ls.set(isL()?"fl.lplaces":"fl.places",localPlaces); }
   sel=null; if(isL()) drawLens(); else drawCam(); }
 
@@ -153,7 +160,7 @@ const lensDrafts=()=>drafts.filter(d=>d.mode==="lens"&&(!d.place||(cur&&d.place.
 function drawCam(){
   const ds=myDrafts();
   $("curname").textContent=cur?cur.name:"장소를 정해 주세요";
-  $("cursub").textContent=cur?(regionOf(cur.address)||"안경원 답사 진행 중")+(ds.length?` · 올리기 전 ${ds.length}장`:""):""; $("cursub").classList.toggle("hide",!cur);
+  $("cursub").textContent=cur?(cur.address||regionOf(cur.address)||"안경원 답사 진행 중")+(ds.length?` · 올리기 전 ${ds.length}장`:""):""; $("cursub").classList.toggle("hide",!cur);
   $("placecard").classList.toggle("none",!cur);
   const done=new Set([...(cur?photosOf(cur.name):[]),...ds].map(p=>p.zone));
   $("zones").innerHTML=ZONES.map(z=>{ const on=z===zone,d=done.has(z),n=ds.filter(x=>x.zone===z).length; return `<button class="z${on?" on":d?" done":""}" type="button" data-z="${esc(z)}" aria-pressed="${on}">${on||d?CHECK:""}${esc(z)}${n?`<b class="zn">${n}</b>`:""}</button>`; }).join("");
@@ -247,10 +254,10 @@ function openPicker(){ $("p-q").value=""; $("p-name").value=""; $("p-addr").valu
 function closePicker(){ $("ov-place").classList.add("hide"); }
 function similar(name){ const n=norm(name); if(!n) return null; return places().find(p=>{const m=norm(p.name);return m===n||(n.length>=3&&(m.includes(n)||n.includes(m)));}); }
 function drawPicker(){
-  const q=$("p-q").value.trim(),n=norm(q),all=places();
-  const list=(n?all.filter(p=>norm(p.name+p.address).includes(n)):all).slice(0,8);
-  $("p-res").innerHTML=list.map(p=>{ const dn=drafts.filter(d=>(d.mode==="lens")===isL()&&d.place&&d.place.name===p.name).length;
-    return `<button type="button" data-p="${esc(p.name)}" class="${cur&&cur.name===p.name?"on":""}"><b>${esc(p.name)}</b><span>${esc(p.address||"주소 없음")}${p.n?` · 사진 ${p.n}장`:""}${dn?` · 올리기 전 ${dn}장`:""}</span></button>`; }).join("");
+  const q=$("p-q").value.trim(),n=norm(q),all=places(),vis=pickList();
+  const list=(n?vis.filter(p=>norm(p.name+p.address).includes(n)):vis).slice(0,8);
+  $("p-res").innerHTML=list.map(p=>{ const dn=drafts.filter(d=>(d.mode==="lens")===isL()&&d.place&&d.place.name===p.name).length, on=cur&&cur.name===p.name;
+    return `<div class="pitem"><button type="button" data-p="${esc(p.name)}" class="${on?"on":""}"><b>${esc(p.name)}</b><span>${esc(p.address||"주소 없음")}${p.n?` · 사진 ${p.n}장`:""}${dn?` · 올리기 전 ${dn}장`:""}</span></button>${on?"":`<button type="button" class="px" data-px="${esc(p.name)}" aria-label="${esc(p.name)} 목록에서 빼기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`}</div>`; }).join("");
   const exact=all.find(p=>p.name===q);
   $("p-create").classList.toggle("hide",!q||!!exact); $("p-create").disabled=!q||!!exact; $("p-create").textContent=q?`'${q.slice(0,24)}' 이름으로 바로 정하기`:"";
   $("p-empty").classList.toggle("hide",!q||list.length>0);
@@ -266,7 +273,9 @@ function gSuggest(q){ const box=$("p-gres"); clearTimeout(gT); const my=++gSeq;
     catch(e){ if(my===gSeq) box.innerHTML=`<div class="gh err">구글 지도 검색 안 됨 · ${esc((e&&e.message)||"")}</div>`; } },350); }
 $("p-gres").onclick=async e=>{ const b=e.target.closest("[data-g]"); if(!b) return; b.disabled=true;
   try{ const d=await gPlaces.details(b.dataset.g); if(!d.name) throw {message:"이름이 없어요"};
-    $("p-name").value=d.name; $("p-addr").value=d.address; pickMap=d.map||""; drawNew(); $("p-use").click(); }
+    let name=d.name; const same=places().find(p=>p.name===name);
+    if(same&&same.address&&norm(same.address)!==norm(d.address)){ const st=String(d.address).split(",")[0].trim(); name=`${d.name} ${st}`.trim(); }
+    $("p-name").value=name; $("p-addr").value=d.address; pickMap=d.map||""; drawNew(); $("p-use").click(); }
   catch(err){ toast("장소 정보를 받지 못했어요"+(err&&err.message?": "+err.message:""),true); b.disabled=false; } };
 /* 새 장소: 이름·주소 칸, 구글 맵 찾기 링크, 지역·지도 링크 미리보기 */
 function drawNew(){
@@ -304,6 +313,9 @@ $("p-use").onclick=()=>{ const name=$("p-name").value.trim(); if(!name){ $("p-na
   setCur({name,address:addr||(ex&&ex.address)||"",map:pickMap||(ex&&ex.map)||mapSearch(name,addr)}); closePicker(); };
 $("p-create").onclick=()=>{ const q=$("p-q").value.trim(); if(!q) return; setCur({name:q,map:mapSearch(q,"")}); closePicker(); };
 $("p-tonew").onclick=()=>{ $("p-name").value=$("p-q").value.trim(); drawNew(); $("p-addr").focus(); };
+$("p-res").addEventListener("click",e=>{ const x=e.target.closest("[data-px]"); if(!x) return; e.stopPropagation(); const name=x.dataset.px, row=x.closest(".pitem");
+  hidePlace(name); const done=()=>drawPicker(); if(row&&typeof collapseY==="function") collapseY(row).then(done,done); else done();
+  toast(`'${name.slice(0,20)}' 목록에서 뺐어요 · 기록은 그대로예요`); });
 $("ov-place").addEventListener("click",e=>{ const b=e.target.closest("[data-p]"); if(b){ const p=places().find(x=>x.name===b.dataset.p); if(p){setCur(p);closePicker();} } });
 $("p-close").onclick=closePicker;
 
@@ -663,7 +675,7 @@ $("s-mic").onclick=()=>{ if(micNow()){ stopMic(); return; } if(sv) startMic(stor
 function drawLens(){
   const ds=lensDrafts(), up=cur?lensRows.filter(r=>r.name===cur.name).length:0;
   $("lcurname").textContent=cur?cur.name:"장소를 정해 주세요";
-  $("lcursub").textContent=cur?[regionOf(cur.address),ds.length?`올리기 전 ${ds.length}장`:"",up?`올라간 사진 ${up}장`:""].filter(Boolean).join(" · ")||"렌즈 오퍼레이션 진행 중":""; $("lcursub").classList.toggle("hide",!cur);
+  $("lcursub").textContent=cur?[cur.address,ds.length?`올리기 전 ${ds.length}장`:"",up?`올라간 사진 ${up}장`:""].filter(Boolean).join(" · ")||"렌즈 오퍼레이션 진행 중":""; $("lcursub").classList.toggle("hide",!cur);
   $("lplacecard").classList.toggle("none",!cur);
   const last=ds[ds.length-1];
   $("lvf").style.backgroundImage=last?`url("${last.url}")`:"";
