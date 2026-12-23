@@ -22,7 +22,8 @@ const FOLDERS = [
   "1sajWGTylcEWlHNctT6ktcuANlOWylMDg"   // 렌즈 사진
 ];
 
-function doGet() { return out_({ ok: true, result: "현장 기록 중계 작동 중" }); }
+const VERSION = "2026-12-23 출장";
+function doGet() { return out_({ ok: true, result: "현장 기록 중계 작동 중", version: VERSION }); }
 
 function doPost(e) {
   let req;
