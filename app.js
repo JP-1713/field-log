@@ -1029,7 +1029,11 @@ async function loadTrips(){
         stay:parseInt(c[11],10)||0,fixed:/^(y|yes|o|고정|1|true)$/i.test((c[12]||"").trim()),hours:(c[13]||"").trim(),mode:(c[14]||"").trim(),travel:parseInt(c[15],10)||0,src:(c[16]||"").trim(),memo:(c[17]||"").trim(),pid:(c[18]||"").trim()}); });
     trips=[...m.values()]; trips.forEach(t=>{ t.stops.sort(byPlan); t.src.sort((a,b)=>a.d.localeCompare(b.d)||a.no-b.no); });
     tripsAt=Date.now(); tripsErr=""; ls.set(tk("trips"),trips);
-  }catch(e){ tripsErr=why(e); }
+  }catch(e){ const m=String(e&&e.message||""), relay=typeof AUTH!=="undefined"&&AUTH.mode==="relay";
+    tripsErr=relay&&/허용되지 않은 (탭|시트)/.test(m)?"중계 스크립트가 예전 버전이에요 · 관리자가 새 Code.gs로 다시 배포해야 해요"
+      :relay&&/탭이 없어요/.test(m)?`${isL()?"렌즈":"홀세일"} 시트에 출장 탭이 없어요`
+      :e&&e.code==="forbidden"?`${isL()?"렌즈 오퍼레이션":"홀세일 답사"} 시트를 볼 권한이 없어요 · 시트 주인에게 편집 권한을 요청하세요`
+      :e&&e.code==="notfound"?`${isL()?"렌즈":"홀세일"} 시트나 출장 탭을 찾을 수 없어요`:why(e); }
   tripsLoading=false;
   if(!$("v-trips").classList.contains("hide")) drawTrips();
   if(!$("v-trip").classList.contains("hide")) drawTrip();
