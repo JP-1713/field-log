@@ -163,6 +163,10 @@ if(CFG.mapsKey){
       const j=await pcall(PH+"places:autocomplete",{method:"POST",body:JSON.stringify(body)});
       return (j.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).slice(0,5).map(p=>({id:p.placeId,main:(p.structuredFormat&&p.structuredFormat.mainText&&p.structuredFormat.mainText.text)||(p.text&&p.text.text)||"",sub:(p.structuredFormat&&p.structuredFormat.secondaryText&&p.structuredFormat.secondaryText.text)||""})); },
     async find(q){ const j=await pcall(PH+"places:searchText",{method:"POST",body:JSON.stringify({textQuery:q,languageCode:"ko",pageSize:1})},"places.id"); return ((j.places||[])[0]||{}).id||""; },
+    async findLoc(q){ const j=await pcall(PH+"places:searchText",{method:"POST",body:JSON.stringify({textQuery:q,languageCode:"ko",pageSize:1})},"places.id,places.location");
+      const p=(j.places||[])[0]; return p&&p.location?{id:p.id,lat:p.location.latitude,lng:p.location.longitude}:p?{id:p.id}:null; },
+    async lodging(lat,lng,r){ const j=await pcall(PH+"places:searchText",{method:"POST",body:JSON.stringify({textQuery:"hotel",includedType:"lodging",languageCode:"ko",pageSize:10,locationBias:{circle:{center:{latitude:lat,longitude:lng},radius:r||2000}}})},"places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri");
+      return (j.places||[]).filter(p=>p.location).map(p=>({pid:p.id,name:(p.displayName&&p.displayName.text)||"",address:(p.formattedAddress||"").replace(/^대한민국\s*/,""),map:p.googleMapsUri||"",lat:p.location.latitude,lng:p.location.longitude,rating:p.rating||0,cnt:p.userRatingCount||0})); },
     async periods(id){ const j=await pcall(PH+"places/"+encodeURIComponent(id),{method:"GET"},"id,regularOpeningHours"); return (j.regularOpeningHours&&j.regularOpeningHours.periods)||null; },
     async hours(id,dow){ const j=await pcall(PH+"places/"+encodeURIComponent(id),{method:"GET"},"id,regularOpeningHours");
       const oh=j.regularOpeningHours; if(!oh||!oh.periods) return "";
