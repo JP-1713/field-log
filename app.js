@@ -1401,7 +1401,10 @@ $("plan-out").addEventListener("click",async e=>{
     try{ const d=await gPlaces.details(g.dataset.g); PL.hotels[key]={name:d.name,address:d.address,map:d.map,pid:g.dataset.g}; readPlanner(); PL.res=null; drawPlanner(); }catch(err){ toast("숙소 정보를 받지 못했어요",true); } return; }
   if(e.target.closest("#rg-run")){ roughRun(); return; }
   const rd=e.target.closest("[data-rgd]"); if(rd&&PL.rough){ readPlanner(); roughCalc(PL.rough.D+(+rd.dataset.rgd)); return; }
-  const rh=e.target.closest("[data-rgh]"); if(rh&&PL.rough){ const [k,i]=rh.dataset.rgh.split(":").map(Number); PL.rough.groups[k].sel=i; roughDays(); PL.groups=null; drawPlanner(); return; }
+  const rh=e.target.closest("[data-rgh]"); if(rh&&PL.rough&&!PL.rough.busy){ const r=PL.rough, [k,i]=rh.dataset.rgh.split(":").map(Number); r.groups[k].sel=i; PL.groups=null;
+    const h=r.groups[k].cands[i], pts=PL.stores.filter(x=>x.on&&x.lat!=null);
+    if(h&&RG&&!RG.has(gk(h)+"|"+gk(pts[0]||h))){ r.busy="숙소 이동시간 조회 중…"; drawPlanner(); await ensureLegs([h],pts); await ensureLegs(pts,[h]); if(PL&&PL.rough===r) r.busy=""; }
+    if(PL&&PL.rough===r){ roughDays(); drawPlanner(); } return; }
   const rf=e.target.closest("[data-rgf]"); if(rf&&PL.rough){ PL.rough.focus=+rf.dataset.rgf; drawPlanner(); return; }
   if(e.target.closest("#rg-apply")){ applyRough(); return; }
   if(e.target.closest("#pl-run")){ readPlanner(); genPlan(); return; }
@@ -1421,7 +1424,7 @@ async function genPlan(){
     step("영업시간 조회 중…");
     for(const x of stores){ if(x.pid&&x.periods===undefined){ try{ x.periods=await gPlaces.periods(x.pid); }catch(e){ x.periods=null; } } }
     step("이동시간 조회 중 (도보·버스/지하철·택시)…");
-    const pts=[...hotels,...stores], {C,Mo}=await costMatrix(pts.map(locOf),R), I=x=>pts.indexOf(x);
+    const pts=[...hotels,...stores], {C,Mo}=await legMatrix(pts,R), I=x=>pts.indexOf(x);
     const S=tmin(R.start)??600, E=tmin(R.end)??1140, left=new Set(stores), out=[];
     const G=PL.groups&&PL.groupsFor===days.join()?PL.groups:null;
     days.forEach((d,di)=>{ const h=hotelFor(d), hi=h&&h.name?I(h):-1, dow=new Date(d+"T00:00").getDay(), cap=Math.ceil(left.size/(days.length-di));
@@ -1476,6 +1479,18 @@ const hav=(a,b)=>{ const r=Math.PI/180, dl=(b.lat-a.lat)*r, dg=(b.lng-a.lng)*r, 
 function estLeg(a,b,R){ if(!a||!b||a.lat==null||b.lat==null) return [R.car,25]; const d=hav(a,b); if(d<0.05) return ["도보",1];
   const w=Math.round(d*1.3/4.8*60), tr=d<0.8?null:Math.round(12+d*1.3/26*60), dr=Math.round(5+d*1.35/20*60);
   return pickMode(w,tr,dr,R); }
+let RG=null; const gk=x=>x.pid||locOf(x).q;
+function legT(a,b,R){ const g=RG&&a&&b&&(a.pid||a.name)&&(b.pid||b.name)?RG.get(gk(a)+"|"+gk(b)):null;
+  if(g&&(g.w!=null||g.t!=null||g.d!=null)){ if(gk(a)===gk(b)) return ["도보",0]; const r=pickMode(g.w,g.t,g.d,R); r.g=1; return r; } return estLeg(a,b,R); }
+async function ensureLegs(A,B){ if(!window.gRoutes||!RG) return true; A=A.filter(x=>x&&(x.pid||x.name)); B=B.filter(x=>x&&(x.pid||x.name)); if(!A.length||!B.length) return true;
+  const O=A.filter(a=>B.some(b=>!RG.has(gk(a)+"|"+gk(b)))); if(!O.length) return true;
+  const P=x=>({id:x.pid,q:locOf(x).q,lat:x.lat,lng:x.lng});
+  try{ const [W,T,D]=await Promise.all(["도보","대중교통","택시"].map(m=>gRoutes.cross(O.map(P),B.map(P),m).catch(e=>m==="택시"?Promise.reject(e):null)));
+    O.forEach((a,i)=>B.forEach((b,j)=>{ RG.set(gk(a)+"|"+gk(b),{w:W?W[i][j]:null,t:T?T[i][j]:null,d:D[i][j]}); })); return true; }
+  catch(e){ legErr=(e&&e.message)||"구글 이동시간을 받지 못했어요"; if(PL&&PL.rough) PL.rough.gerr=legErr; return false; } }
+let legErr="";
+async function legMatrix(pts,R){ RG=RG||new Map(); if(!await ensureLegs(pts,pts)) throw {message:legErr};
+  const C=[],Mo=[]; pts.forEach((a,i)=>{ C.push([]); Mo.push([]); pts.forEach((b,j)=>{ if(i===j){ C[i].push(0); Mo[i].push(""); return; } const g=RG.get(gk(a)+"|"+gk(b))||{}; const [m,v]=pickMode(g.w,g.t,g.d,R); C[i].push(v); Mo[i].push(m); }); }); return {C,Mo}; }
 const mid=ps=>{ const q=ps.filter(p=>p&&p.lat!=null); return q.length?{lat:q.reduce((a,p)=>a+p.lat,0)/q.length,lng:q.reduce((a,p)=>a+p.lng,0)/q.length}:null; };
 async function locate(x){ if(x.lat!=null) return; const q=locOf(x).q, C=ls.get("fl.loc",{}), c=C[q];
   if(c&&Date.now()-c.at<25*864e5){ x.pid=x.pid||c.id; x.lat=c.lat; x.lng=c.lng; return; }
@@ -1483,30 +1498,32 @@ async function locate(x){ if(x.lat!=null) return; const q=locOf(x).q, C=ls.get("
     if(r.lat!=null){ x.lat=r.lat; x.lng=r.lng; const D=ls.get("fl.loc",{}); D[q]={id:r.id,lat:r.lat,lng:r.lng,at:Date.now()}; const ks=Object.keys(D); if(ks.length>500) delete D[ks[0]]; ls.set("fl.loc",D); } }catch(e){} }
 function dayEst(list,h,R){ const S=tmin(R.start)??600; let t=S, at=h, travel=0, lunch=!R.lunch; const rows=[];
   for(const s of list){ if(!lunch&&t>=690){ rows.push({lunch:true,t}); t+=45; lunch=true; }
-    const [m,v]=at?estLeg(at,s,R):["",0]; t+=at?v+R.buf:0; travel+=at?v:0; rows.push({s,t,mode:m,tr:at?v:0}); t+=s.stay||R.stay; at=s; }
+    const L=at?legT(at,s,R):["",0], [m,v]=L; t+=at?v+R.buf:0; travel+=at?v:0; rows.push({s,t,mode:m,tr:at?v:0,g:!!L.g}); t+=s.stay||R.stay; at=s; }
   if(!lunch&&t>=600&&t<=810){ rows.push({lunch:true,t:Math.max(t,690)}); t=Math.max(t,690)+45; }
-  if(h&&at&&at!==h){ const [m,v]=estLeg(at,h,R); travel+=v; t+=v; rows.push({back:true,t,mode:m,tr:v}); }
+  if(h&&at&&at!==h){ const L=legT(at,h,R), [m,v]=L; travel+=v; t+=v; rows.push({back:true,t,mode:m,tr:v,g:!!L.g}); }
   return {rows,travel,end:t,dur:t-S}; }
 function twoOpt(o,c,closed){ let best=o.slice(), imp=true, g=0; const n=best.length, A=i=>i<0?-1:best[i];
   while(imp&&g++<60){ imp=false;
     for(let i=closed?0:1;i<n-1;i++) for(let j=i+1;j<n;j++){ const a=closed?(i?best[i-1]:-1):best[i-1], b=best[i], cc=best[j], d=j+1<n?best[j+1]:(closed?-1:null);
       const old=c(a,b)+(d===null?0:c(cc,d)), nw=c(a,cc)+(d===null?0:c(b,d)); if(nw<old-0.01){ best=best.slice(0,i).concat(best.slice(i,j+1).reverse(),best.slice(j+1)); imp=true; } } }
   return best; }
-function openTour(pts,R){ const n=pts.length; if(n<3) return pts.slice(); const K=pts.map(a=>pts.map(b=>a===b?0:estLeg(a,b,R)[1])), c=(i,j)=>K[i][j];
+function openTour(pts,R){ const n=pts.length; if(n<3) return pts.slice(); const K=pts.map(a=>pts.map(b=>a===b?0:legT(a,b,R)[1])), c=(i,j)=>K[i][j];
   const m=mid(pts); let st=0,bd=-1; pts.forEach((p,i)=>{ const d=hav(p,m); if(d>bd){ bd=d; st=i; } });
   const left=new Set(pts.keys()); left.delete(st); const o=[st]; let at=st; while(left.size){ let b=-1,bv=1e9; for(const k of left) if(K[at][k]<bv){ bv=K[at][k]; b=k; } o.push(b); left.delete(b); at=b; }
   return twoOpt(o,c,false).map(i=>pts[i]); }
-function loopOrder(list,h,R){ if(list.length<2||!h) return list.slice(); const P=[...list], c=(i,j)=>estLeg(i<0?h:P[i],j<0?h:P[j],R)[1];
+function loopOrder(list,h,R){ if(list.length<2||!h) return list.slice(); const P=[...list], c=(i,j)=>legT(i<0?h:P[i],j<0?h:P[j],R)[1];
   const left=new Set(P.keys()), o=[]; let at=-1; while(left.size){ let b=-1,bv=1e9; for(const k of left){ const v=c(at,k); if(v<bv){ bv=v; b=k; } } o.push(b); left.delete(b); at=b; }
   return twoOpt(o,c,true).map(i=>P[i]); }
 function rankHotels(xs,c){ const seen=new Set(); return xs.filter(x=>!seen.has(x.pid)&&seen.add(x.pid)).map(x=>({...x,dist:hav(x,c)}))
   .map(x=>({...x,sc:(x.cnt>=30?x.rating:3.6)-0.45*x.dist})).sort((a,b)=>b.sc-a.sc).slice(0,3); }
 async function roughRun(){ readPlanner(); const stores=PL.stores.filter(x=>x.on); if(!stores.length||!window.gPlaces) return;
-  PL.rough={busy:"매장 위치 찾는 중…",D:0,focus:-1,cache:(PL.rough&&PL.rough.cache)||{}}; PL.groups=null; drawPlanner();
+  PL.rough={busy:"매장 위치 찾는 중…",D:0,focus:-1,gerr:"",cache:(PL.rough&&PL.rough.cache)||{}}; PL.groups=null; drawPlanner();
   let k=0; const q=stores.slice(); await Promise.all([0,1,2,3].map(async()=>{ while(q.length){ const x=q.shift(); await locate(x); k++; if(PL&&PL.rough){ PL.rough.busy=`매장 위치 찾는 중… ${k}/${stores.length}`; drawPlanner(); } } }));
+  if(!PL||!PL.rough) return; RG=RG||new Map(); PL.rough.busy="구글로 이동시간 조회 중 (도보·버스/지하철·택시)…"; drawPlanner();
+  const on=PL.stores.filter(x=>x.on&&x.lat!=null); await ensureLegs(on,on);
   if(PL&&PL.rough) await roughCalc(0); }
 async function roughCalc(D){ const r=PL&&PL.rough; if(!r) return; const R=PL.R, stores=PL.stores.filter(x=>x.on), pts=stores.filter(x=>x.lat!=null);
-  r.miss=stores.filter(x=>x.lat==null); r.err="";
+  r.miss=stores.filter(x=>x.lat==null); r.err=""; await ensureLegs(pts,pts);
   if(!pts.length){ r.busy=""; r.err="매장 위치를 찾지 못했어요"; drawPlanner(); return; }
   const C=mid(pts), S=tmin(R.start)??600, cap=(tmin(R.end)??1140)-S, T=openTour(pts,R).concat(r.miss), n=T.length;
   const W=[]; for(let i=0;i<n;i++){ W.push([]); for(let j=i+1;j<=n;j++) W[i][j]=dayEst(T.slice(i,j),C,R).dur; }
@@ -1524,6 +1541,8 @@ async function roughCalc(D){ const r=PL&&PL.rough; if(!r) return; const R=PL.R, 
       r.cache[key]=cands; }
     g.cands=cands; const k=cands.findIndex(c=>prevSel.has(c.pid)); g.sel=k<0?0:k; }
   if(!PL||PL.rough!==r) return;
+  const hs=groups.map(g=>g.cands[g.sel]).filter(Boolean); if(hs.length){ r.busy="숙소 이동시간 조회 중…"; drawPlanner(); await ensureLegs(hs,pts); await ensureLegs(pts,hs); }
+  if(!PL||PL.rough!==r) return;
   Object.assign(r,{groups,D,minD,cap,parts,busy:""}); if(r.focus>=D) r.focus=-1; roughDays(); drawPlanner(); }
 function roughDays(){ const r=PL.rough, R=PL.R;
   r.days=r.parts.map((p,di)=>{ const g=r.groups.find(g=>g.days.includes(di)), h=(g&&g.cands[g.sel])||null, hl=h||(g&&g.c)||null, list=loopOrder(p,hl,R); return {list,h,est:dayEst(list,hl,R)}; }); }
@@ -1538,7 +1557,7 @@ function roughHtml(){ const r=PL.rough, on=PL.stores.filter(x=>x.on).length;
   const tag=r.D===r.minD?"추천":r.D<r.minD?`빠듯함 · 추천 ${r.minD}일`:`여유 · 추천 ${r.minD}일`;
   const gl=g=>r.groups.length===1?"숙소":g.days.length===1?`${g.days[0]+1}일차 숙소`:`${g.days[0]+1}–${g.days[g.days.length-1]+1}일차 숙소`;
   const days=r.focus<0?r.days.map((D,i)=>[D,i]):[[r.days[r.focus],r.focus]];
-  return `<div class="pcard rough"><h3>대략 짜보기 <small>직선거리 기준 추정</small></h3>
+  return `<div class="pcard rough"><h3>대략 짜보기 <small>${r.gerr?"직선거리 추정":"구글 이동시간"}</small></h3>${r.gerr?`<div class="pwarn">${esc(r.gerr)} · 직선거리로 추정했어요</div>`:""}
     <div class="rgd"><button type="button" data-rgd="-1" aria-label="하루 줄이기" ${r.D<=1?"disabled":""}>−</button><div><b>${r.D}일</b><small>${esc(tag)} · 하루 ${(nS/r.D).toFixed(1).replace(/\.0$/,"")}곳 · 이동 약 ${avgT}분</small></div><button type="button" data-rgd="1" aria-label="하루 늘리기" ${r.D>=Math.min(14,nS)?"disabled":""}>+</button></div>
     ${over.length?`<div class="pwarn">${over.join(", ")}일차가 하루 끝 시간(${esc(PL.R.end)})을 넘겨요</div>`:""}
     ${r.miss&&r.miss.length?`<div class="pwarn">위치를 못 찾은 곳 ${r.miss.length}곳: ${r.miss.map(x=>esc(x.name)).join(", ")}</div>`:""}
@@ -1547,7 +1566,7 @@ function roughHtml(){ const r=PL.rough, on=PL.stores.filter(x=>x.on).length;
     <div class="rgchips" role="group" aria-label="날짜별 동선"><button type="button" data-rgf="-1" class="${r.focus<0?"on":""}">전체</button>${r.days.map((D,i)=>`<button type="button" data-rgf="${i}" class="${r.focus===i?"on":""}"><span class="dot" style="background:${DCOL[i%DCOL.length]}"></span>${i+1}일차</button>`).join("")}</div>
     <div class="rmap" id="rough-map" aria-label="동선 지도"></div>
     ${days.map(([D,i])=>`<div class="rgday"><h4><span class="dot" style="background:${DCOL[i%DCOL.length]}"></span>${i+1}일차 <small>${D.list.length}곳 · 이동 약 ${D.est.travel}분 · ${thm(D.est.end)} 숙소 도착</small></h4>
-      <div class="opl">${D.est.rows.map(x=>x.lunch?`<div class="r"><b>${thm(x.t)}</b><span>점심<em>45분</em></span></div>`:x.back?`<div class="r"><b>${thm(x.t)}</b><span>숙소 복귀<em>${esc(x.mode)} 약 ${x.tr}분</em></span></div>`:`<div class="r"><b>${thm(x.t)}</b><span>${esc(x.s.name)}<em>${x.tr?`${esc(x.mode)} 약 ${x.tr}분 · `:""}체류 ${x.s.stay}분</em></span></div>`).join("")}</div>
+      <div class="opl">${D.est.rows.map(x=>x.lunch?`<div class="r"><b>${thm(x.t)}</b><span>점심<em>45분</em></span></div>`:x.back?`<div class="r"><b>${thm(x.t)}</b><span>숙소 복귀<em>${esc(x.mode)} ${x.g?"":"약 "}${x.tr}분</em></span></div>`:`<div class="r"><b>${thm(x.t)}</b><span>${esc(x.s.name)}<em>${x.tr?`${esc(x.mode)} ${x.g?"":"약 "}${x.tr}분 · `:""}체류 ${x.s.stay}분</em></span></div>`).join("")}</div>
       ${gdir(D)?`<a class="rglink" href="${esc(gdir(D))}" target="_blank" rel="noopener">구글 지도로 이날 동선 열기${D.list.length>9?" (앞 9곳)":""}</a>`:""}</div>`).join("")}
     <button class="primary" id="rg-apply" type="button" style="width:100%;min-height:50px">${esc(dayLong(PL.from||todayS()))}부터 ${r.D}일로 계획 만들기</button></div>`; }
 let leafP=null, rmap=null;

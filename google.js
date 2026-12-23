@@ -202,6 +202,17 @@ if(CFG.mapsKey){
         if(!r.ok){ const m=(j&&j.error&&j.error.message)||("HTTP "+r.status); throw {code:"maps",message:/not been used|disabled|PERMISSION|blocked/i.test(m)?"키에 Routes API가 허용돼 있는지 확인해 주세요":m}; }
         (Array.isArray(j)?j:[]).forEach(e=>{ if(e.duration&&e.condition!=="ROUTE_NOT_FOUND") M[o+(e.originIndex||0)][e.destinationIndex||0]=Math.max(0,Math.round(parseInt(e.duration,10)/60)); });
       }
-      pts.forEach((_,i)=>M[i][i]=0); return M; }
+      pts.forEach((_,i)=>M[i][i]=0); return M; },
+    /* 출발지 목록 × 도착지 목록 이동시간 (분). 좌표가 있으면 좌표로 조회. 못 구한 칸은 null */
+    async cross(O,D,mode){
+      const wp=x=>({waypoint:x.lat!=null?{location:{latLng:{latitude:x.lat,longitude:x.lng}}}:x.id?{placeId:x.id}:{address:x.q}}), tm=RM[mode]||"DRIVE";
+      const M=O.map(()=>D.map(()=>null)), side=tm==="TRANSIT"?10:25;
+      for(let o=0;o<O.length;o+=side) for(let d=0;d<D.length;d+=side){
+        const body={origins:O.slice(o,o+side).map(wp),destinations:D.slice(d,d+side).map(wp),travelMode:tm};
+        const r=await tfetch("https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix",{method:"POST",headers:{"X-Goog-Api-Key":CFG.mapsKey,"X-Goog-FieldMask":"originIndex,destinationIndex,duration,condition","Content-Type":"application/json"},body:JSON.stringify(body)},40000);
+        const j=await r.json().catch(()=>null);
+        if(!r.ok){ const m=(j&&j.error&&j.error.message)||("HTTP "+r.status); throw {code:"maps",message:/not been used|disabled|PERMISSION|blocked/i.test(m)?"키에 Routes API가 허용돼 있는지 확인해 주세요":/quota|exhaust|RESOURCE/i.test(m)?"구글 이동시간 조회 한도를 넘었어요":m}; }
+        (Array.isArray(j)?j:[]).forEach(e=>{ if(e.duration&&e.condition!=="ROUTE_NOT_FOUND") M[o+(e.originIndex||0)][d+(e.destinationIndex||0)]=Math.max(0,Math.round(parseInt(e.duration,10)/60)); }); }
+      return M; }
   };
 }
